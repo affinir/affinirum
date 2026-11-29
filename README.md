@@ -873,7 +873,7 @@ After the callback, the snapshot's properties and the generated property are sha
 
 #### Buffer Functions
 
-- **buffer.ByteAt(pos: integer):buffer?** — One-byte slice at position; an empty slice returns a zero-length buffer
+- **buffer.ByteAt(pos: integer):buffer?** — Returns a one-byte buffer at `pos`, or `null` if out of range. Position `0` selects the first byte and `-1` selects the last. Negative positions count back from the end.
 
 #### Enumerable Functions
 
@@ -961,8 +961,8 @@ Floating-point root calculations can return `NaN`, which is a float.
 - **string.NotLike(value: string):boolean** — Alphanumeric inequality
 - **string.StartsWith(search: string, startPos: integer?, ignoreCaseSpaceEtc: boolean?):boolean** — Prefix check
 - **string.EndsWith(search: string, endPos: integer?, ignoreCaseSpaceEtc: boolean?):boolean** — Suffix check
-- **string.CharAt(pos: integer):string?** — Character at position, or `""` when out of range
-- **string.CharCodeAt(pos: integer):integer?** — Character code, or `null` when unavailable
+- **string.CharAt(pos: integer):string?** — Returns the UTF-16 code unit at `pos` as a string, or `null` if out of range. Positions start at `0`. Negative positions count back from the end.
+- **string.CharCodeAt(pos: integer):integer?** — Returns the numeric value of the UTF-16 code unit at `pos`, or `null` if out of range. Positions follow the same rules as `CharAt`.
 - **string.Trim():string** — Trim whitespace
 - **string.TrimStart():string** — Trim leading whitespace
 - **string.TrimEnd():string** — Trim trailing whitespace

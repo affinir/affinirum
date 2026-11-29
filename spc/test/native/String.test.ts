@@ -1,6 +1,20 @@
+import { Affinirum, Type } from "../../../src/index.js";
 import { runAffinirumTests } from "../../util/AffinirumTest.js";
 
 describe("String function test", () => {
+	it.each([
+		{ method: "CharAt", first: "a", middle: "b", last: "c" },
+		{ method: "CharCodeAt", first: 97n, middle: 98n, last: 99n },
+	])("$method reads by position and returns undefined for a numeric receiver", ({ method, first, middle, last }) => {
+		const script = new Affinirum(`s.${method}(p)`, { variables: { s: Type.Any } });
+		const s = "abc";
+		expect(script.evaluate({ s, p: 0n })).toBe(first);
+		expect(script.evaluate({ s, p: 1n })).toBe(middle);
+		expect(script.evaluate({ s, p: -1n })).toBe(last);
+		expect(script.evaluate({ s, p: 3n })).toBeUndefined();
+		expect(script.evaluate({ s: 42, p: 0n })).toBeUndefined();
+	});
+
 	runAffinirumTests([
 		{
 			script: "a.Like(b)",
@@ -123,22 +137,6 @@ describe("String function test", () => {
 			cases: [
 				{ values: { x: "  ABC  " }, result: "abc" },
 				{ values: { x: "ABCD  " }, result: "abcd" },
-			],
-		},
-		{
-			script: "s.CharAt(p)",
-			cases: [
-				{ values: { s: "my long string", p: 1n }, result: "y" },
-				{ values: { s: "my+", p: 0n }, result: "m" },
-				{ values: { s: "1", p: 1n }, result: "" },
-				{ values: { s: "abc", p: -1n }, result: "c" },
-			],
-		},
-		{
-			script: "s.CharCodeAt(p) == c",
-			cases: [
-				{ values: { s: "abc", p: 1n, c: 98 }, result: true },
-				{ values: { s: "abc", p: -1n, c: 99 }, result: true },
 			],
 		},
 		{

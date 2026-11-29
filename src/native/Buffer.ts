@@ -192,10 +192,13 @@ export const parseLiteralBuffer = (value: string, offset = 0) => {
 };
 
 export const funcByteAt = new Constant(
-	(value: ArrayBuffer, pos: bigint) =>
-		value == null
-			? undefined
-			: value.slice(Number(pos), Number(pos) + 1),
+	(value: ArrayBuffer, pos: bigint) => {
+		if (value == null) {
+			throw new Error("unable to call a method on null value")
+		}
+		const p = pos < 0 ? value.byteLength + Number(pos) : Number(pos);
+		return p >= 0 && p < value.byteLength ? value.slice(p, p + 1) : undefined;
+	},
 	Type.functionType([[Type.OptionalBuffer, [Type.Buffer, Type.Integer]]]),
 );
 

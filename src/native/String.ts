@@ -338,18 +338,24 @@ export const funcEndsWith = new Constant(
 );
 
 export const funcCharAt = new Constant(
-	(value: string, pos: bigint) =>
-		value == null
-			? undefined
-			: value.charAt(pos < 0 ? value.length + Number(pos) : Number(pos)),
+	(value: string, pos: bigint) => {
+		if (value == null) {
+			throw new Error("unable to call a method on null value")
+		}
+		const p = pos < 0 ? value.length + Number(pos) : Number(pos);
+		return p >= 0 && p < value.length ? value.charAt(p) : undefined;
+	},
 	Type.functionType([[Type.OptionalString, [Type.String, Type.Integer]]]),
 );
 
 export const funcCharCodeAt = new Constant(
-	(value: string, pos: bigint) =>
-		value == null
-			? undefined
-			: createInteger(value.charCodeAt(pos < 0 ? value.length + Number(pos) : Number(pos))),
+	(value: string, pos: bigint) => {
+		if (value == null) {
+			throw new Error("unable to call a method on null value")
+		}
+		const p = pos < 0 ? value.length + Number(pos) : Number(pos);
+		return p >= 0 && p < value.length ? createInteger(value.charCodeAt(p)) : undefined;
+	},
 	Type.functionType([[Type.OptionalInteger, [Type.String, Type.Integer]]]),
 );
 

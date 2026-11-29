@@ -1,15 +1,17 @@
+import { Affinirum, Type } from "../../../src/index.js";
 import { runAffinirumTests } from "../../util/AffinirumTest.js";
 
 describe("Buffer function test", () => {
+	it("reads a byte by position and returns undefined for a numeric receiver", () => {
+		const script = new Affinirum("a.ByteAt(b)", { variables: { a: Type.Any } });
+		const a = Uint8Array.of(0x10, 0xff).buffer;
+		expect(script.evaluate({ a, b: 0n })).toStrictEqual(Uint8Array.of(0x10).buffer);
+		expect(script.evaluate({ a, b: -1n })).toStrictEqual(Uint8Array.of(0xff).buffer);
+		expect(script.evaluate({ a, b: 2n })).toBeUndefined();
+		expect(script.evaluate({ a: 42, b: 0n })).toBeUndefined();
+	});
+
 	runAffinirumTests([
-		{
-			script: "a.ByteAt(b).Format()",
-			cases: [
-				{ values: { a: new Uint8Array([0xff, 0xff, 0x00, 0x01]).buffer, b: 3n }, result: "01" },
-				{ values: { a: new Uint8Array([0x10, 0x00]).buffer, b: 0n }, result: "10" },
-				{ values: { a: new Uint8Array([0x10, 0x00]).buffer, b: 2n }, result: "" },
-			],
-		},
 		{
 			script: "Buffer.Parse(v).Format()",
 			cases: [
