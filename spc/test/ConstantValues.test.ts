@@ -13,10 +13,10 @@ describe("Constant value test", () => {
 		["1e+2", "float", 100],
 		["1e-2", "float", 0.01],
 		["\"\"", "string", ""],
-	])("infers the type and evaluates the literal %s", (source, type, value) => {
+	])("infers the type and evaluates the literal %s", async (source, type, value) => {
 		const expression = new Affinirum(source);
 		expect(expression.type.toString()).toBe(type);
-		expect(expression.evaluate()).toBe(value);
+		expect(await expression.evaluate()).toBe(value);
 	});
 
 	it.each<[string, number | bigint, number]>([
@@ -77,8 +77,8 @@ describe("Constant value test", () => {
 		{ script: "var a=[0,10,200,3000,40000]; (a[1]:integer) + a.At(2)", cases: [{ result: 210n }] },
 		{ script: "[1,2,3,4].Reduce(\nfunc (a:i64, b : i64):integer { a.Subtract(b)}\n)", cases: [{ result: -8n }] },
 	]);
-	it("converts injected null values into undefined", () => {
+	it("converts injected null values into undefined", async () => {
 		const expression = new Affinirum("value");
-		expect(expression.evaluate({ value: null })).toBeUndefined();
+		expect(await expression.evaluate({ value: null })).toBeUndefined();
 	});
 });

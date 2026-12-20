@@ -44,6 +44,7 @@ export class BlockNode extends Node {
 			never ||= node.type.isNever;
 			constant &&= node.constant;
 		}
+		this._asynchronous = this._subnodes.some((node) => node.asynchronous);
 		if (constant && !this.type.intersects(Type.Reference)) {
 			return new ConstantNode(this, new Constant(this.evaluate(new CallFrame()), this.type));
 		}
@@ -58,6 +59,15 @@ export class BlockNode extends Node {
 		let result: Value = undefined;
 		for (const subnode of this._subnodes) {
 			result = subnode.evaluate(subframe);
+		}
+		return result;
+	}
+
+	override async evaluateAsync(frame: CallFrame): Promise<Value> {
+		const subframe = this._variables.length ? frame.subframe(this._variables) : frame;
+		let result: Value = undefined;
+		for (const subnode of this._subnodes) {
+			result = subnode.asynchronous ? await subnode.evaluateAsync(subframe) : subnode.evaluate(subframe);
 		}
 		return result;
 	}

@@ -197,6 +197,8 @@ const tokens: [string, Type | Constant | Literal | false][] = [
 	["val", false],
 	["func", false],
 	["function", false],
+	["proc", false],
+	["procedure", false],
 	["if", false],
 	["then", false],
 	["else", false],

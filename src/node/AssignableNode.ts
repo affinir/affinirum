@@ -20,6 +20,10 @@ export abstract class AssignableNode extends Node {
 	abstract compileAssignment(type: Type): AssignableNode;
 	abstract resolver(frame: CallFrame): AssignmentResolver | undefined;
 
+	resolverAsync(frame: CallFrame): Promise<AssignmentResolver | undefined> {
+		return Promise.resolve(this.resolver(frame));
+	}
+
 	reduceAssignmentType(type: Type): Type | undefined {
 		const targetType = this.type;
 		if (!targetType.accepts(type)) {

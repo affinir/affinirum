@@ -4,14 +4,14 @@ import { Variable } from "../Variable.js";
 import { Type } from "../Type.js";
 import { Value } from "../Value.js";
 import { CallFrame } from "../CallFrame.js";
-import { FinalNode } from "./FinalNode.js";
+import { FinalValue } from "./FinalNode.js";
 
 export class FunctionNode extends Node {
 
 	protected _subnode: Node;
 	protected readonly _variables: readonly Variable[];
 	protected readonly _arguments: readonly Variable[];
-	protected _type: Type;
+	protected readonly _type: Type;
 
 	constructor(
 		span: ParserSpan,
@@ -34,11 +34,37 @@ export class FunctionNode extends Node {
 	override compile(type = Type.Any): Node {
 		const retType = this._type.functionAtomRetType() ?? Type.Any;
 		this._subnode = this._subnode.compile(retType);
+		if (!this._type.isAsynchronousFunction && this._subnode.asynchronous) {
+			this.throwError("asynchronous operation in synchronous function");
+		}
 		return super.compile(type);
 	}
 
 	override evaluate(frame: CallFrame): Value {
 		const index = this._type.isVariadicFunction ? this._arguments.length - 1 : -1;
+		if (this._type.isAsynchronousFunction) {
+			return async (...values: Value[]): Promise<Value> => {
+				frame.timer();
+				const subframe = frame.subframe(this._variables);
+				try {
+					this._arguments.forEach((arg, ix) => {
+						subframe.set(arg, ix === index ? values.slice(ix) : values[ix]);
+					});
+					if (!this._subnode.asynchronous) {
+						return this._subnode.evaluate(subframe);
+					}
+					// Recursive procedures can reach the next call before any child suspends.
+					await Promise.resolve();
+					return await this._subnode.evaluateAsync(subframe);
+				}
+				catch (e) {
+					if (e instanceof FinalValue && e.level === "return") {
+						return e.value;
+					}
+					throw e;
+				}
+			};
+		}
 		return (...values: Value[]): Value => {
 			frame.timer();
 			const subframe = frame.subframe(this._variables);
@@ -49,7 +75,7 @@ export class FunctionNode extends Node {
 				return this._subnode.evaluate(subframe);
 			}
 			catch (e) {
-				if (e instanceof FinalNode && e.level === "return") {
+				if (e instanceof FinalValue && e.level === "return") {
 					return e.value;
 				}
 				throw e;

@@ -1,21 +1,28 @@
 import { Type } from "../Type.js";
 
+export interface FunctionSignatureOptions {
+	asynchronous?: boolean;
+	variadic?: boolean;
+}
+
 export class FunctionSignature {
 
 	protected readonly _retType: Type;
 	protected readonly _argTypes: readonly Type[];
 	protected readonly _minArity: number;
 	protected readonly _isVariadic: boolean;
+	protected readonly _isAsynchronous: boolean;
 
 	constructor(
 		retType: Type,
 		argTypes: readonly Type[] = [],
-		variadic = false,
+		options?: FunctionSignatureOptions,
 	) {
 		this._retType = retType;
 		this._argTypes = [...argTypes];
-		this._isVariadic = variadic;
-		let minArity = variadic ? Math.max(0, this._argTypes.length - 1) : this._argTypes.length;
+		this._isVariadic = options?.variadic ?? false;
+		this._isAsynchronous = options?.asynchronous ?? false;
+		let minArity = this._isVariadic ? Math.max(0, this._argTypes.length - 1) : this._argTypes.length;
 		while (minArity > 0 && this._argTypes[minArity - 1].isOptional) {
 			--minArity;
 		}
@@ -45,12 +52,16 @@ export class FunctionSignature {
 		return this._argTypes.length;
 	}
 
+	get isAsynchronous() {
+		return this._isAsynchronous;
+	}
+
 	get isVariadic() {
 		return this._isVariadic;
 	}
 
 	get isGeneric(): boolean {
-		return this._retType.isAny && this._argTypes.length === 0 && this._isVariadic;
+		return this._isVariadic && this._argTypes.length === 0;
 	}
 
 	argType(index: number): Type | undefined {
@@ -61,7 +72,7 @@ export class FunctionSignature {
 		if (!this._isVariadic) {
 			return this.argType(index);
 		}
-		if (!this._argTypes.length) {
+		if (this.isGeneric) {
 			return Type.Any;
 		}
 		const variadicIndex = this._argTypes.length - 1;
@@ -82,7 +93,8 @@ export class FunctionSignature {
 	}
 
 	equate(signature: FunctionSignature): boolean {
-		return this._isVariadic === signature._isVariadic &&
+		return this._isAsynchronous === signature._isAsynchronous &&
+			this._isVariadic === signature._isVariadic &&
 			this._argTypes.length === signature._argTypes.length &&
 			this._retType.equals(signature._retType) &&
 			this._argTypes.every((type, index) => type.equals(signature._argTypes[index]));
@@ -90,7 +102,9 @@ export class FunctionSignature {
 
 	accept(signature: FunctionSignature): boolean {
 		if (this.isGeneric || signature.isGeneric) {
-			return true;
+			return this.isGeneric && this._retType.isAny ||
+				signature.isGeneric && signature._retType.isAny ||
+				this._retType.accepts(signature._retType);
 		}
 		if (this._isVariadic !== signature._isVariadic ||
 			this._isVariadic && this.arity !== signature.arity ||
@@ -111,7 +125,9 @@ export class FunctionSignature {
 
 	intersect(signature: FunctionSignature): boolean {
 		if (this.isGeneric || signature.isGeneric) {
-			return true;
+			return this.isGeneric && this._retType.isAny ||
+				signature.isGeneric && signature._retType.isAny ||
+				this._retType.intersects(signature._retType);
 		}
 		if (this._isVariadic !== signature._isVariadic ||
 			this._isVariadic && this.arity !== signature.arity ||
@@ -136,14 +152,15 @@ export class FunctionSignature {
 	}
 
 	toString(): string {
+		const marker = this._isAsynchronous ? "p" : "f";
+		const retType = this._retType.isAny ? "" : this._retType.toString();
 		if (this.isGeneric) {
-			return "{:}";
+			return `${marker}:{${retType}}`;
 		}
 		const argTypes = this._argTypes.map((type, ix) =>
 			this._isVariadic && ix === this.arity - 1 ? `...${type.arrayAtomValType()}` : type.toString()
 		).join(",");
-		const retType = this._retType.toString();
-		return `{(${argTypes}):${retType}}`;
+		return `${marker}(${argTypes}):{${retType}}`;
 	}
 
 }

@@ -133,7 +133,7 @@ export const parseLiteralTimestamp = (value: string, offset = 0) => {
 const funcNow = new Constant(
 	() =>
 		new Date(),
-	Type.functionType([[Type.Timestamp, []]], true),
+	Type.functionType([[Type.Timestamp, []]], { volatile: true }),
 );
 
 export const funcYear = new Constant(

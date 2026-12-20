@@ -1,7 +1,7 @@
 import { Affinirum, Type } from "../../src/index.js";
 
 describe("Function argument test", () => {
-	it("parses and evaluates full script", () => {
+	it("parses and evaluates full script", async () => {
 		const script = new Affinirum(`
 val cnum = 1000 + myvr;
 val cint = 01000;
@@ -17,16 +17,16 @@ var vobj = Object.Merge([ "x": 3, "abcdef": 4 ], cobj);
 val cfunc = func (x: integer, y: integer, z: integer) : string {
   (x + y + z + cnum + vint + _vnum).Format;
 };
-var vfunc = func (f: {(integer, integer, integer):(string)}):string { /// tetsstts ///
+var vfunc = func (f: f(integer, integer, integer):{(string)}):string { /// tetsstts ///
   f(1, 2, (cobj."a":integer) + (vobj."b":integer))
 };
 vfunc(cfunc)
 		`);
-		expect(script.evaluate({ myvr: 100 }) as string).toBe("2116.0");
+		expect(await script.evaluate({ myvr: 100 }) as string).toBe("2116.0");
 	});
-	it("restores block-local variables across recursive calls", () => {
+	it("restores block-local variables across recursive calls", async () => {
 		const script = new Affinirum("val f=func(n:integer):integer { if n<=1 then {1}else{val x=n;f(n-1)*x}};f(5)");
-		expect(script.evaluate() as bigint).toBe(120n);
+		expect(await script.evaluate() as bigint).toBe(120n);
 	});
 	it.each([
 		"func(n,n) { n}",
@@ -34,22 +34,22 @@ vfunc(cfunc)
 	])("rejects duplicate function arguments in %s", (definition) => {
 		expect(() => new Affinirum(definition)).toThrow(/duplicate function argument name n/);
 	});
-	it("allows separate functions to reuse the same argument name", () => {
+	it("allows separate functions to reuse the same argument name", async () => {
 		const script = new Affinirum("val first=func(n:integer):integer { n};val second=func(n:integer):integer { n+1};[first(1),second(2)]");
-		expect<unknown>(script.evaluate()).toEqual([1n, 3n]);
+		expect<unknown>(await script.evaluate()).toEqual([1n, 3n]);
 	});
-	it("checks different uses of an untyped parameter", () => {
+	it("checks different uses of an untyped parameter", async () => {
 		const expression = new Affinirum("func(x):(float|integer) { val first=x-1;x='two';first+x.Length}");
 		expect(expression.type.equals(Type.functionType([[Type.Number, [Type.Any]]]))).toBe(true);
-		const func = expression.evaluate() as (value: bigint | number) => bigint | number;
+		const func = await expression.evaluate() as (value: bigint | number) => bigint | number;
 		expect(func(4n)).toBe(6n);
 		expect(func(4)).toBe(6);
 	});
 
-	it("uses the declared variadic signature after a later assignment", () => {
-		const expression = new Affinirum("var f:{(...integer):[...integer]}=func(items:...integer):[...integer] { []};f=func(items:...integer):[...integer] { items};f(1,2)");
+	it("uses the declared variadic signature after a later assignment", async () => {
+		const expression = new Affinirum("var f:f(...integer):{[...integer]}=func(items:...integer):[...integer] { []};f=func(items:...integer):[...integer] { items};f(1,2)");
 		expect(expression.type.equals(Type.arrayType(Type.Integer))).toBe(true);
-		expect(expression.evaluate()).toEqual([1n, 2n]);
+		expect(await expression.evaluate()).toEqual([1n, 2n]);
 	});
 
 	it("does not combine arguments from separate overloads", () => {
@@ -73,18 +73,18 @@ vfunc(cfunc)
 			.toThrow(/cannot be called with 2 argument/);
 	});
 
-	it.each(["x + y", "x.Add(y)"])("requires compatible operand types in %s", (script) => {
+	it.each(["x + y", "x.Add(y)"])("requires compatible operand types in %s", async (script) => {
 		const arg = Type.union(Type.Integer, Type.String);
 		expect(() => new Affinirum(script, { variables: { x: arg, y: arg } })).toThrow(/cannot be called/);
 		const expression = new Affinirum(script, { variables: { x: Type.String, y: Type.String } });
-		expect(expression.evaluate({ x: "one", y: "two" })).toBe("onetwo");
+		expect(await expression.evaluate({ x: "one", y: "two" })).toBe("onetwo");
 	});
 
-	it.each(["Float.Abs(x)", "val abs=Float.Abs;abs(x)"])("uses the same argument checks for %s", (script) => {
+	it.each(["Float.Abs(x)", "val abs=Float.Abs;abs(x)"])("uses the same argument checks for %s", async (script) => {
 		expect(() => new Affinirum(script, { variables: { x: Type.OptionalInteger } }))
 			.toThrow(/mismatch with expected type/);
 		const expression = new Affinirum(script, { variables: { x: Type.Integer } });
-		expect(expression.evaluate({ x: -2n })).toBe(2);
+		expect(await expression.evaluate({ x: -2n })).toBe(2);
 	});
 
 	it.each([
@@ -100,7 +100,7 @@ vfunc(cfunc)
 		expect(() => new Affinirum(script)).toThrow(/mismatch with expected type/);
 	});
 
-	it("matches one signature per callable when a union includes an overloaded function", () => {
+	it("matches one signature per callable when a union includes an overloaded function", async () => {
 		const overloads = Type.functionType([
 			[Type.Integer, [Type.Integer]],
 			[Type.String, [Type.String]],
@@ -109,8 +109,8 @@ vfunc(cfunc)
 		const script = "val f=if flag then {overloaded}else{func(n:integer):string { n.Format}};";
 		const expression = new Affinirum(script + "f(1)", config);
 		expect(expression.type.equals(Type.union(Type.Integer, Type.String))).toBe(true);
-		expect(expression.evaluate({ flag: true, overloaded: (value: bigint | string) => value })).toBe(1n);
-		expect(expression.evaluate({ flag: false, overloaded: (value: bigint | string) => value })).toBe("1");
+		expect(await expression.evaluate({ flag: true, overloaded: (value: bigint | string) => value })).toBe(1n);
+		expect(await expression.evaluate({ flag: false, overloaded: (value: bigint | string) => value })).toBe("1");
 		expect(() => new Affinirum(script + "f('two')", config)).toThrow(/cannot be called with 1 argument/);
 	});
 
@@ -135,23 +135,23 @@ vfunc(cfunc)
 		expect(() => new Affinirum(script, { variables: { overloaded: overloads } })).toThrow(overloads.toString());
 	});
 
-	it.each([false, true])("revalidates compiled arguments with variadic=%s", (variadic) => {
+	it.each([false, true])("revalidates compiled arguments with variadic=%s", async (variadic) => {
 		const type = Type.functionType([
-			[Type.Integer, [Type.Integer, variadic ? Type.arrayType(Type.String) : Type.String], variadic],
-			[Type.Integer, [Type.String, variadic ? Type.arrayType(Type.Integer) : Type.Integer], variadic],
+			[Type.Integer, [Type.Integer, variadic ? Type.arrayType(Type.String) : Type.String], { variadic }],
+			[Type.Integer, [Type.String, variadic ? Type.arrayType(Type.Integer) : Type.Integer], { variadic }],
 		]);
 		const call = variadic ? "f(x=1,y=1,y=1)" : "f(x=1,y=1)";
 		expect(() => new Affinirum(`var x:integer|string=0;var y:integer|string=0;${call}`, { variables: { f: type } }))
 			.toThrow(new RegExp(`cannot be called with ${variadic ? 3 : 2} argument`));
 		const expression = new Affinirum("var x:integer|string=0;f(x=1,x='two')", { variables: { f: type } });
-		expect(expression.evaluate({ f: (value: bigint | string) => typeof value === "bigint" ? value : BigInt(value.length) }))
+		expect(await expression.evaluate({ f: (value: bigint | string) => typeof value === "bigint" ? value : BigInt(value.length) }))
 			.toBe(1n);
 	});
 
-	it("infers an implicit input passed through an argument block", () => {
+	it("infers an implicit input passed through an argument block", async () => {
 		const expression = new Affinirum("val f=func(n:integer):integer { n};f({x})");
 		expect(expression.variables().x.equals(Type.Integer)).toBe(true);
-		expect(expression.evaluate({ x: 1n })).toBe(1n);
+		expect(await expression.evaluate({ x: 1n })).toBe(1n);
 	});
 
 	it.each(["{x}", "if choose then {x}else{1}", "{val y=x;y}"])("checks the compiled argument type of %s", (argument) => {
@@ -163,17 +163,17 @@ vfunc(cfunc)
 	it.each<[string, Type]>([
 		["[x]", Type.arrayType([Type.Integer])],
 		["['n':x]", Type.objectType([["n", Type.Integer]])],
-	])("infers an implicit input in %s and checks a declared union at compile time", (argument, type) => {
+	])("infers an implicit input in %s and checks a declared union at compile time", async (argument, type) => {
 		const signature = Type.functionType([[Type.Integer, [type]]]);
 		const expression = new Affinirum(`f(${argument})`, { variables: { f: signature } });
 		expect(expression.variables().x.equals(Type.Integer)).toBe(true);
-		expect(expression.evaluate({ x: 1n, f: () => 1n })).toBe(1n);
+		expect(await expression.evaluate({ x: 1n, f: () => 1n })).toBe(1n);
 		expect(() => new Affinirum(`f(${argument})`, {
 			variables: { f: signature, x: Type.union(Type.Integer, Type.String) },
 		})).toThrow(/mismatch with expected type integer/);
 	});
 
-	it("uses the compiled index type to narrow the next argument expectation", () => {
+	it("uses the compiled index type to narrow the next argument expectation", async () => {
 		const type = Type.functionType([
 			[Type.Integer, [Type.Integer, Type.arrayType(Type.Integer)]],
 			[Type.String, [Type.String, Type.arrayType(Type.String)]],
@@ -181,7 +181,7 @@ vfunc(cfunc)
 		const expression = new Affinirum("var a:[...string]=['two'];f((a[0]:string),[value])", { variables: { f: type } });
 		expect(expression.variables().value.equals(Type.String)).toBe(true);
 		expect(expression.type.equals(Type.String)).toBe(true);
-		expect(expression.evaluate({
+		expect(await expression.evaluate({
 			f: (first: string, values: string[]) => first + values[0],
 			value: "!",
 		})).toBe("two!");
@@ -200,38 +200,38 @@ vfunc(cfunc)
 			.toThrow(/mismatch with expected type integer/);
 	});
 
-	it("uses the first complete overload for typed arguments", () => {
+	it("uses the first complete overload for typed arguments", async () => {
 		const overloads = Type.functionType([
 			[Type.Integer, [Type.Integer]],
 			[Type.Number, [Type.Number]],
 		]);
 		const expression = new Affinirum("f(x)", { variables: { f: overloads, x: Type.Integer } });
 		expect(expression.type.equals(Type.Integer)).toBe(true);
-		expect(expression.evaluate({ f: (value: bigint) => value, x: 1n })).toBe(1n);
+		expect(await expression.evaluate({ f: (value: bigint) => value, x: 1n })).toBe(1n);
 	});
 
-	it("retains array overloads until the next argument is compiled", () => {
+	it("retains array overloads until the next argument is compiled", async () => {
 		const type = Type.functionType([
 			[Type.Integer, [Type.arrayType(Type.Integer), Type.Integer]],
 			[Type.String, [Type.arrayType(Type.String), Type.String]],
 		]);
 		const expression = new Affinirum("var a:[...string]=['two'];f([value],(a[0]:string))", { variables: { f: type } });
 		expect(expression.type.equals(Type.String)).toBe(true);
-		expect(expression.evaluate({
+		expect(await expression.evaluate({
 			f: (values: string[], last: string) => values[0] + last,
 			value: "one",
 		})).toBe("onetwo");
 	});
 
-	it.each([false, true])("resolves a complete overload at compile time with variadic=%s", (variadic) => {
+	it.each([false, true])("resolves a complete overload at compile time with variadic=%s", async (variadic) => {
 		const type = Type.functionType([
-			[Type.Integer, [variadic ? Type.arrayType(Type.Integer) : Type.Integer], variadic],
-			[Type.String, [variadic ? Type.arrayType(Type.String) : Type.String], variadic],
+			[Type.Integer, [variadic ? Type.arrayType(Type.Integer) : Type.Integer], { variadic }],
+			[Type.String, [variadic ? Type.arrayType(Type.String) : Type.String], { variadic }],
 		]);
 		const identity = (value: bigint | string) => value;
 		const expression = new Affinirum("var x:integer|string=0;f(x=1)", { variables: { f: type } });
 		expect(expression.type.equals(Type.Integer)).toBe(true);
-		expect(expression.evaluate({ f: identity })).toBe(1n);
+		expect(await expression.evaluate({ f: identity })).toBe(1n);
 		const union = Type.union(Type.Integer, Type.String);
 		expect(() => new Affinirum("f(value)", { variables: { f: type, value: union } })).toThrow(/cannot be called/);
 		if (variadic) {
@@ -242,19 +242,19 @@ vfunc(cfunc)
 
 	it("rejects a callback with a narrower argument type", () => {
 		expect(() => new Affinirum(`
-val use = func(f: {(float | integer):integer}):integer {  f(1.5) };
+val use = func(f: f(float | integer):{integer}):integer {  f(1.5) };
 use(func(x:integer):integer {  x })
 		`)).toThrow(/mismatch with expected type/);
 	});
 
 	it("rejects a replacement that requires an argument callers may omit", () => {
-		expect(() => new Affinirum("val f:{(integer?):integer}=func(x:integer):integer { x};f()"))
-			.toThrow("cannot assign {(integer):integer} to {(null|integer):integer}");
+		expect(() => new Affinirum("val f:f(integer?):{integer}=func(x:integer):integer { x};f()"))
+			.toThrow("cannot assign f(integer):{integer} to f(null|integer):{integer}");
 	});
 
-	it("allows null before a required parameter without allowing the required parameter to be omitted", () => {
+	it("allows null before a required parameter without allowing the required parameter to be omitted", async () => {
 		const fn = "(func(x:integer?,y:integer):integer { y})";
-		expect(new Affinirum(`${fn}(null,2)`).evaluate()).toBe(2n);
+		expect(await new Affinirum(`${fn}(null,2)`).evaluate()).toBe(2n);
 		expect(() => new Affinirum(`${fn}(null)`)).toThrow(/cannot be called with 1 argument/);
 	});
 
@@ -262,8 +262,8 @@ use(func(x:integer):integer {  x })
 		"func(item:integer):boolean { item>1}",
 		"func(item:integer,index:integer):boolean { index>0}",
 		"func(item:integer,index:integer,items:[]):boolean { index>0 & items.Length==3}",
-	])("allows Filter to use %s", (callback) => {
-		expect(new Affinirum(`[1,2,3].Filter(${callback})`).evaluate()).toEqual([2n, 3n]);
+	])("allows Filter to use %s", async (callback) => {
+		expect(await new Affinirum(`[1,2,3].Filter(${callback})`).evaluate()).toEqual([2n, 3n]);
 	});
 	it.each<[string, RegExp]>([
 		["[1].Derive(func(value:integer):integer { 'bad'})", /type string mismatch with expected type integer/],
@@ -272,8 +272,8 @@ use(func(x:integer):integer {  x })
 	])("rejects a callback whose body does not match its declared return type in %s", (script, error) => {
 		expect(() => new Affinirum(script)).toThrow(error);
 	});
-	it("accepts optional callback results", () => {
+	it("accepts optional callback results", async () => {
 		const script = new Affinirum("['','a'].Derive(func(key:string):string? { if key.Length>0 then {key.CharAt(0)} else {null}})");
-		expect(script.evaluate()).toEqual([undefined, "a"]);
+		expect(await script.evaluate()).toEqual([undefined, "a"]);
 	});
 });

@@ -74,7 +74,7 @@ export const formatLiteralFloat = (value: number) => {
 		: str;
 };
 
-const typeAggregator = Type.functionType([[Type.Float, [Type.arrayType(Type.Number)], true]]);
+const typeAggregator = Type.functionType([[Type.Float, [Type.arrayType(Type.Number)], { variadic: true }]]);
 const typeTransform = Type.functionType([[Type.Float, [Type.Number]]]);
 
 const funcSum = new Constant(
@@ -148,7 +148,7 @@ const funcTruncate = new Constant(
 const funcRandomFloat = new Constant(
 	(value: number | bigint) =>
 		value == null ? undefined : Math.random() * Number(value),
-	Type.functionType([[Type.Float, [Type.Number]]], true),
+	Type.functionType([[Type.Float, [Type.Number]]], { volatile: true }),
 );
 
 const funcDecodeFloat = new Constant(

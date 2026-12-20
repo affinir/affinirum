@@ -7,12 +7,12 @@ describe("Mixed function test", () => {
 		["Integer.Max", 2n],
 		["Float.Min", 2],
 		["Float.Max", 2],
-	])("requires at least one argument for %s", (name, expected) => {
+	])("requires at least one argument for %s", async (name, expected) => {
 		const error = /^function requires at least one argument$/;
 		expect(() => new Affinirum(`${name}()`)).toThrow(error);
 		const expression = new Affinirum(`val f=${name};f()`);
-		expect(() => expression.evaluate()).toThrow(error);
-		expect(new Affinirum(`${name}(2)`).evaluate()).toBe(expected);
+		await expect(expression.evaluate()).rejects.toThrow(error);
+		expect(await new Affinirum(`${name}(2)`).evaluate()).toBe(expected);
 	});
 
 	runAffinirumTests([

@@ -15,6 +15,7 @@ export class CallNode extends InvocationNode {
 	protected _subnodes: Node[];
 	protected readonly _optional: boolean;
 	protected _type: Type;
+	protected _asynchronousCall = false;
 
 	constructor(
 		span: ParserSpan,
@@ -44,8 +45,10 @@ export class CallNode extends InvocationNode {
 		const functionType = this._fnode.type;
 		this._type = this.compileArguments(this._optional ? functionType.optionalFirstParameter() : functionType, this._subnodes);
 		this._subnodes.find((arg) => arg.type.isNever)?.throwError("call argument must be a value");
+		this._asynchronousCall = functionType.isAsynchronousFunction;
+		this._asynchronous = this._fnode.asynchronous || this._asynchronousCall || this._subnodes.some((node) => node.asynchronous);
 		super.compile(type);
-		if (this._fnode.constant && !this._fnode.type.isVolatileFunction &&
+		if (this._fnode.constant && !this._asynchronous && !functionType.isVolatileFunction &&
 			this._subnodes.every((node) => node.constant) && !this.type.intersects(Type.Reference)) {
 			return new ConstantNode(this, new Constant(this.evaluate(new CallFrame()), this.type));
 		}
@@ -73,7 +76,46 @@ export class CallNode extends InvocationNode {
 			}
 			args.push(arg);
 		}
-		return frame.define(func(...args), this.type);
+		const result = func(...args);
+		if (result instanceof Promise) {
+			// The synchronous caller cannot observe a later rejection.
+			void result.catch(() => undefined);
+			this.throwError("synchronous function returned a promise");
+		}
+		return frame.define(result, this.type);
+	}
+
+	override async evaluateAsync(frame: CallFrame): Promise<Value> {
+		const func = this._fnode.asynchronous ? await this._fnode.evaluateAsync(frame) : this._fnode.evaluate(frame);
+		if (typeof func !== "function") {
+			this.throwError(`function expected not ${Type.of(func)}`);
+		}
+		const args: Value[] = [];
+		for (let i = 0; i < this._subnodes.length; ++i) {
+			const node = this._subnodes[i];
+			const arg = node.asynchronous ? await node.evaluateAsync(frame) : node.evaluate(frame);
+			if (i === 0) {
+				if (this._optional && arg == null) {
+					return undefined;
+				}
+				if (func === funcCoalesce.value && arg != null) {
+					return arg;
+				}
+			}
+			if (func === funcAnd.value && arg === false || func === funcOr.value && arg === true) {
+				return arg;
+			}
+			args.push(arg);
+		}
+		const result = func(...args);
+		if (this._asynchronousCall) {
+			return frame.define(await result, this.type);
+		}
+		if (result instanceof Promise) {
+			void result.catch(() => undefined);
+			this.throwError("synchronous function returned a promise");
+		}
+		return frame.define(result, this.type);
 	}
 
 	override toString(ident: number = 0): string {

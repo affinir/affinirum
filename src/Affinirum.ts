@@ -21,7 +21,7 @@ import { TernaryNode } from "./node/TernaryNode.js";
 import { MatchNode } from "./node/MatchNode.js";
 import { LoopNode } from "./node/LoopNode.js";
 import { JumpNode } from "./node/JumpNode.js";
-import { FinalNode } from "./node/FinalNode.js";
+import { FinalNode, FinalValue } from "./node/FinalNode.js";
 import { ObjectNode } from "./node/ObjectNode.js";
 import { VariableNode } from "./node/VariableNode.js";
 import { constants } from "./dictionary/Constants.js";
@@ -92,6 +92,13 @@ export class Affinirum {
 	}
 
 	/**
+		Returns whether evaluating the compiled script may involve an asynchronous call.
+	*/
+	get asynchronous(): boolean {
+		return this._root.asynchronous;
+	}
+
+	/**
 		Returns string representing parsed node tree structure.
 		@returns Parsed expression string.
 	*/
@@ -111,13 +118,12 @@ export class Affinirum {
 	}
 
 	/**
-		Evaluates the compiled expression using the provided input values.
+		Evaluates the compiled expression and always returns a promise.
 		@param values Values for the expression's input variables. Omitted when there are no input variables.
-		@param timeout Evaluation timeout in milliseconds. Omitted or non-positive values fallback to the configured default.
-		@returns The evaluated result.
-		@throws If an input value is missing or evaluation fails.
+		@param timeout Evaluation timeout in milliseconds. Omitted or non-positive values use the configured default.
+		@returns A promise that resolves to the result or rejects if evaluation fails.
 	*/
-	evaluate(values?: Record<string, Value>, timeout?: number): Value {
+	async evaluate(values?: Record<string, Value>, timeout?: number): Promise<Value> {
 		const timer = timeout && timeout >= 0
 			? timeout
 			: this._timeout;
@@ -135,10 +141,10 @@ export class Affinirum {
 				}
 				frame.add(variable, value);
 			}
-			return this._root.evaluate(frame) ?? undefined;
+			return (this.asynchronous ? await this._root.evaluateAsync(frame) : this._root.evaluate(frame)) ?? undefined;
 		}
 		catch (e) {
-			if (e instanceof FinalNode) {
+			if (e instanceof FinalValue) {
 				if (e.level === "result") {
 					return e.value ?? undefined;
 				}
@@ -450,7 +456,7 @@ export class Affinirum {
 		else if (state.equals("]")) {
 			state.throwError("unexpected closing brackets");
 		}
-		else if (state.equals("func", "function")) {
+		else if (state.equals("func", "function", "proc", "procedure")) {
 			return this._function(state, scope);
 		}
 		else if (state.equals("->")) {
@@ -528,6 +534,7 @@ export class Affinirum {
 
 	protected _function(state: ParserState, scope: LexicalScope): Node {
 		const span = state.start();
+		const asynchronous = state.equals("proc", "procedure");
 		state.next().openParentheses();
 		let variadic = false;
 		const variables = new Map<string, LocalVariable>();
@@ -582,7 +589,7 @@ export class Affinirum {
 		span.end(state);
 		state.next();
 		const subnode = new BlockNode(span, subnodes);
-		const functionType = Type.functionType([[returnType, args.map((v) => v.type), variadic]]);
+		const functionType = Type.functionType([[returnType, args.map((v) => v.type), { asynchronous, variadic }]]);
 		return new FunctionNode(span, subnode, [...subscope.variables()], args, functionType);
 	}
 

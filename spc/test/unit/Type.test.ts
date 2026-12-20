@@ -18,11 +18,53 @@ describe("Type equality test", () => {
 	it("compares function atoms including return, arguments, and variadicity", () => {
 		const strings = Type.arrayType(Type.String);
 		const booleans = Type.arrayType(Type.Boolean);
-		const type = Type.functionType([[Type.Float, [Type.Integer, strings], true]]);
-		expect(type.equals(Type.functionType([[Type.Float, [Type.Integer, strings], true]]))).toBe(true);
-		expect(type.equals(Type.functionType([[Type.Integer, [Type.Integer, strings], true]]))).toBe(false);
-		expect(type.equals(Type.functionType([[Type.Float, [Type.Integer, booleans], true]]))).toBe(false);
+		const type = Type.functionType([[Type.Float, [Type.Integer, strings], { variadic: true }]]);
+		expect(type.equals(Type.functionType([[Type.Float, [Type.Integer, strings], { variadic: true }]]))).toBe(true);
+		expect(type.equals(Type.functionType([[Type.Integer, [Type.Integer, strings], { variadic: true }]]))).toBe(false);
+		expect(type.equals(Type.functionType([[Type.Float, [Type.Integer, booleans], { variadic: true }]]))).toBe(false);
 		expect(type.equals(Type.functionType([[Type.Float, [Type.Integer, strings]]]))).toBe(false);
+	});
+
+	it("distinguishes asynchronous and volatile functions with the same parameters and return type", () => {
+		const sync = Type.functionType([[Type.Integer, []]]);
+		const asynchronous = Type.functionType([[Type.Integer, [], { asynchronous: true }]]);
+		const volatile = Type.functionType([[Type.Integer, []]], { volatile: true });
+		const union = Type.union(sync, asynchronous, volatile);
+
+		expect(sync.isAsynchronousFunction).toBe(false);
+		expect(sync.isVolatileFunction).toBe(false);
+		expect(asynchronous.isVolatileFunction).toBe(false);
+		expect(volatile.isAsynchronousFunction).toBe(false);
+		expect(union.functionAtoms()).toHaveLength(3);
+		expect(union.isAsynchronousFunction).toBe(true);
+		expect(union.isVolatileFunction).toBe(true);
+	});
+
+	it("keeps distinct asynchronous markers when removing duplicate signatures", () => {
+		const type = Type.functionType([
+			[Type.Integer, []],
+			[Type.Integer, [], { asynchronous: true }],
+			[Type.Integer, [], { asynchronous: true }],
+		]);
+
+		expect(type.toString()).toBe("f():{integer}&p():{integer}");
+		expect(type.isAsynchronousFunction).toBe(true);
+	});
+
+	it("preserves function and signature options for optional calls", () => {
+		const type = Type.functionType([
+			[Type.Integer, [Type.Integer]],
+			[Type.String, [Type.arrayType(Type.String)], { asynchronous: true, variadic: true }],
+		], { volatile: true });
+		const optional = type.optionalFirstParameter();
+
+		expect(optional.isAsynchronousFunction).toBe(true);
+		expect(optional.isVolatileFunction).toBe(true);
+		expect(optional.functionSignatures().map(([, , options]) => options)).toEqual([
+			{ asynchronous: false, variadic: false },
+			{ asynchronous: true, variadic: true },
+		]);
+		expect(Type.functionType(type.functionSignatures(), { volatile: true }).equals(type)).toBe(true);
 	});
 
 	it("compares union members independently of order", () => {
@@ -157,7 +199,7 @@ describe("Type intersect test", () => {
 		const acceptsInteger = Type.functionType([[Type.Boolean, [Type.Integer]]]);
 		const acceptsString = Type.functionType([[Type.Boolean, [Type.String]]]);
 		const requiresTwo = Type.functionType([[Type.Boolean, [Type.Integer, Type.String]]]);
-		const variadic = Type.functionType([[Type.Boolean, [Type.arrayType(Type.Integer)], true]]);
+		const variadic = Type.functionType([[Type.Boolean, [Type.arrayType(Type.Integer)], { variadic: true }]]);
 		expect(acceptsInteger.intersects(acceptsString)).toBe(false);
 		expect(acceptsInteger.intersects(requiresTwo)).toBe(false);
 		expect(acceptsInteger.intersects(variadic)).toBe(false);
@@ -298,6 +340,35 @@ describe("Uniform object type test", () => {
 });
 
 describe("Function argument test", () => {
+	it("identifies generic signatures by their omitted parameter list", () => {
+		const type = Type.functionType([
+			[Type.Any, [], { variadic: true }],
+			[Type.Integer, [], { variadic: true, asynchronous: true }],
+			[Type.Any, []],
+			[Type.Integer, [Type.arrayType(Type.Integer)], { variadic: true }],
+		]);
+		expect(type.functionAtoms()[0].signatures().map((signature) => signature.isGeneric)).toEqual([true, true, false, false]);
+	});
+
+	it("uses p:{} for generic callables and f:{} for an explicit synchronous signature", () => {
+		expect(Type.Function).toBe(Type.AsynchronousFunction);
+		expect(Type.functionType().equals(Type.AsynchronousFunction)).toBe(true);
+		expect(Type.of(() => 1n).equals(Type.AsynchronousFunction)).toBe(true);
+		expect(Type.functionType([[Type.Any, [], { variadic: true }]]).equals(Type.SynchronousFunction)).toBe(true);
+	});
+
+	it("accepts procedures only where asynchronous calls are allowed", () => {
+		const sync = Type.functionType([[Type.Integer, []]]);
+		const asynchronous = Type.functionType([[Type.Integer, [], { asynchronous: true }]]);
+		expect(sync.accepts(asynchronous)).toBe(false);
+		expect(asynchronous.accepts(sync)).toBe(true);
+		expect(asynchronous.accepts(asynchronous)).toBe(true);
+		expect(Type.SynchronousFunction.accepts(asynchronous)).toBe(false);
+		expect(Type.SynchronousFunction.accepts(sync)).toBe(true);
+		expect(Type.Function.accepts(sync)).toBe(true);
+		expect(Type.Function.accepts(asynchronous)).toBe(true);
+	});
+
 	it("distinguishes missing function types from explicit any", () => {
 		const noArguments = Type.functionType([[Type.Boolean, []]]);
 		const typedArgument = Type.functionType([[Type.Integer, [Type.String]]]);
@@ -354,19 +425,19 @@ describe("Function argument test", () => {
 
 	it("distinguishes fixed and variadic function signatures", () => {
 		const fixed = Type.functionType([[Type.Boolean, [Type.Integer]]]);
-		const variadic = Type.functionType([[Type.Boolean, [Type.arrayType(Type.Integer)], true]]);
+		const variadic = Type.functionType([[Type.Boolean, [Type.arrayType(Type.Integer)], { variadic: true }]]);
 
 		expect(fixed.accepts(variadic)).toBe(false);
 		expect(variadic.accepts(fixed)).toBe(false);
 		expect(variadic.accepts(Type.functionType([
-			[Type.Boolean, [Type.arrayType(Type.Integer)], true],
+			[Type.Boolean, [Type.arrayType(Type.Integer)], { variadic: true }],
 		]))).toBe(true);
 	});
 });
 
 describe("Variadic function argument test", () => {
 	it.each([Type.String, Type.arrayType([Type.Integer, Type.Integer])])("rejects a host rest parameter of type %s", (type) => {
-		expect(() => Type.functionType([[Type.Integer, [type], true]]))
+		expect(() => Type.functionType([[Type.Integer, [type], { variadic: true }]]))
 			.toThrow(/variadic function argument must be of uniform array type/);
 	});
 });

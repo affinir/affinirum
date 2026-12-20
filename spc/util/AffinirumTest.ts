@@ -12,7 +12,7 @@ export interface AffinirumTest {
 export const runAffinirumTests = (tests: AffinirumTest[]) => {
 	tests.forEach(({ script, cases }) => {
 		const evaluation = cases.length > 1 ? ` ${cases.length} cases` : "";
-		it(`compiles script '${script}' and evaluates${evaluation}`, () => {
+		it(`compiles script '${script}' and evaluates${evaluation}`, async () => {
 			let affinirum: Affinirum;
 			try {
 				affinirum = new Affinirum(script);
@@ -20,18 +20,18 @@ export const runAffinirumTests = (tests: AffinirumTest[]) => {
 			catch (err) {
 				throw new Error(`compilation error\n${(err as Error).message}`, { cause: err });
 			}
-			const failures = cases.map(({ values, result }) => {
+			const failures: string[] = [];
+			for (const { values, result } of cases) {
 				try {
-					const value = affinirum.evaluate(values);
+					const value = await affinirum.evaluate(values);
 					if (value !== result) {
-						return `arguments ${formatJSON(values)}\nvalue ${formatJSON(value)} not matching expectation ${formatJSON(result)}`;
+						failures.push(`arguments ${formatJSON(values)}\nvalue ${formatJSON(value)} not matching expectation ${formatJSON(result)}`);
 					}
 				}
 				catch (err) {
-					return `arguments ${formatJSON(values)}\nevaluation error\n${(err as Error).message}`;
+					failures.push(`arguments ${formatJSON(values)}\nevaluation error\n${(err as Error).message}`);
 				}
-				return undefined;
-			}).filter((s) => s != null);
+			}
 			if (failures.length) {
 				throw new Error(`${failures.length}\n\n${failures.join("\n\n")}`);
 			}

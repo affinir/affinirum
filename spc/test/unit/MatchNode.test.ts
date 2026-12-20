@@ -19,7 +19,7 @@ describe("MatchNode", () => {
 			const fn = new Constant(() => {
 				calls.push(name);
 				return value;
-			}, Type.functionType([[Type.of(value), []]], true));
+			}, Type.functionType([[Type.of(value), []]], { volatile: true }));
 			return new CallNode(span, new ConstantNode(span, fn), []);
 		};
 		const match = new MatchNode(span, track("subject", [2n]), [

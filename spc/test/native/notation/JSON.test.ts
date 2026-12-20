@@ -60,22 +60,22 @@ describe("JSON function test", () => {
 		},
 	]);
 
-	it("preserves object keys when formatting and parsing JSON", () => {
+	it("preserves object keys when formatting and parsing JSON", async () => {
 		const expression = new Affinirum("val original = [\"missing\": null]; val restored = (JSON.Parse(JSON.Format(original)):[:]); [original, restored]");
-		const [original, restored] = expression.evaluate() as Record<string, Value>[];
+		const [original, restored] = await expression.evaluate() as Record<string, Value>[];
 		expect(Object.hasOwn(original, "missing")).toBe(true);
 		expect(original.missing).toBeUndefined();
 		expect(Object.hasOwn(restored, "missing")).toBe(true);
 		expect(restored.missing).toBeNull();
 	});
 
-	it("has a string result for runtime inputs", () => {
+	it("has a string result for runtime inputs", async () => {
 		const expression = new Affinirum("JSON.Format(value)", {
 			strict: true,
 			variables: { value: Type.OptionalString },
 		});
 		expect(expression.type.equals(Type.String)).toBe(true);
-		expect(expression.evaluate({ value: undefined })).toBe("null");
-		expect(expression.evaluate({ value: "text" })).toBe("\"text\"");
+		expect(await expression.evaluate({ value: undefined })).toBe("null");
+		expect(await expression.evaluate({ value: "text" })).toBe("\"text\"");
 	});
 });

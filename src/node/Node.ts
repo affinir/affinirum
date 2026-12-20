@@ -5,6 +5,8 @@ import { CallFrame } from "../CallFrame.js";
 
 export abstract class Node extends ParserSpan {
 
+	protected _asynchronous = false;
+
 	constructor(span: ParserSpan) {
 		super(span);
 	}
@@ -22,8 +24,16 @@ export abstract class Node extends ParserSpan {
 
 	abstract evaluate(frame: CallFrame): Value;
 
+	evaluateAsync(frame: CallFrame): Promise<Value> {
+		return Promise.resolve(this.evaluate(frame));
+	}
+
 	satisfies(type: Type): boolean {
 		return type.accepts(this.type);
+	}
+
+	get asynchronous(): boolean {
+		return this._asynchronous;
 	}
 
 	get constant(): boolean {

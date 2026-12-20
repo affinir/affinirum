@@ -73,10 +73,17 @@ describe("Constant folding test", () => {
 		expect(calls).toBe(1);
 	});
 
+	it("does not invoke functions marked asynchronous during compilation", () => {
+		const callee = new ConstantNode(span, new Constant(() => {
+			throw new Error("unexpected compile-time call");
+		}, Type.functionType([[Type.Integer, [], { asynchronous: true }]])));
+		expect(new CallNode(span, callee, []).compile()).toBeInstanceOf(CallNode);
+	});
+
 	it("does not fold arrays containing volatile calls", () => {
 		let calls = 0;
 		const next = new ConstantNode(span, new Constant(() => BigInt(++calls),
-			Type.functionType([[Type.Integer, []]], true)));
+			Type.functionType([[Type.Integer, []]], { volatile: true })));
 		const sum = new ConstantNode(span, new Constant((items: bigint[]) => items[0],
 			Type.functionType([[Type.Integer, [Type.arrayType(Type.Integer)]]])));
 		const arrayNode = new ArrayNode(span, [new CallNode(span, next, [])]);
@@ -93,7 +100,7 @@ describe("Constant folding test", () => {
 		const functionNode = new ConstantNode(span, new Constant((first: bigint, ...rest: bigint[]) => {
 			++calls;
 			return rest.reduce((sum, value) => sum + value, first);
-		}, Type.functionType([[Type.Integer, [Type.Integer, Type.arrayType(Type.Integer)], true]])));
+		}, Type.functionType([[Type.Integer, [Type.Integer, Type.arrayType(Type.Integer)], { variadic: true }]])));
 		const arguments_ = [1n, 2n, 3n].map((value) => new ConstantNode(span, new Constant(value)));
 		const node = new CallNode(span, functionNode, arguments_).compile();
 		const frame = new CallFrame();
@@ -108,7 +115,7 @@ describe("Constant folding test", () => {
 		const functionNode = new ConstantNode(span, new Constant((...items: bigint[]) => {
 			++calls;
 			return items;
-		}, Type.functionType([[Type.Array, [Type.arrayType(Type.Integer)], true]])));
+		}, Type.functionType([[Type.Array, [Type.arrayType(Type.Integer)], { variadic: true }]])));
 		const arguments_ = [1n, 2n].map((value) => new ConstantNode(span, new Constant(value)));
 		const node = new CallNode(span, functionNode, arguments_).compile();
 		const frame = new CallFrame();
@@ -152,7 +159,7 @@ describe("Optional calls", () => {
 	it("requires the receiver and rest to match the same variadic array type", () => {
 		const itemsType = Type.union(Type.arrayType(Type.Integer), Type.arrayType(Type.String));
 		const count = new ConstantNode(span, new Constant((...items: Value[]) => BigInt(items.length),
-			Type.functionType([[Type.Integer, [itemsType], true]])));
+			Type.functionType([[Type.Integer, [itemsType], { variadic: true }]])));
 		const compile = (...items: Value[]) => new CallNode(span, count,
 			items.map((item) => new ConstantNode(span, new Constant(item))), true).compile();
 		const frame = new CallFrame();

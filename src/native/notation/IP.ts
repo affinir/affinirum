@@ -218,7 +218,7 @@ const funcMatchIP = new Constant(
 		catch {}
 		return false;
 	},
-	Type.functionType([[Type.Boolean, [Type.arrayType(Type.String), Type.arrayType(Type.String)], true]]),
+	Type.functionType([[Type.Boolean, [Type.arrayType(Type.String), Type.arrayType(Type.String)], { variadic: true }]]),
 );
 
 const funcEncodeIP = new Constant(

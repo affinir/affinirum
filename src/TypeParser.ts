@@ -90,35 +90,37 @@ export class TypeParser {
 				? Type.objectType(valTypes)
 				: Type.arrayType(valTypes.map(([, v]) => v));
 		}
-		else if (state.equals("{")) { // function type
-			if (state.next().equals(":")) {
-				state.next().closeBraces();
-				state.next();
-				return Type.Function;
-			}
-			state.openParentheses();
-			let variadic = false;
+		else if (state.equals("f", "p")) { // function or procedure type
+			const asynchronous = state.equals("p");
 			const argTypes: Type[] = [];
-			while (!state.next().equals(")")) {
-				variadic = state.equals("...");
-				if (variadic) {
-					state.next();
+			let variadic = false;
+			if (state.next().equals("(")) {
+				while (!state.next().equals(")")) {
+					variadic = state.equals("...");
+					if (variadic) {
+						state.next();
+					}
+					const argType = this.parse(state);
+					argTypes.push(variadic ? Type.arrayType(argType) : argType);
+					if (variadic || !state.equals(",")) {
+						break;
+					}
 				}
-				const argType = this.parse(state);
-				argTypes.push(variadic ? Type.arrayType(argType) : argType);
-				if (variadic) {
-					break;
-				}
-				if (!state.equals(",")) {
-					break;
-				}
+				state.closeParentheses();
+				state.next();
 			}
-			state.closeParentheses();
-			state.next().assertColon();
-			const retType = this.parse(state.next());
+			else {
+				variadic = true;
+			}
+			state.assertColon();
+			state.next().openBraces();
+			const retType = state.next().equals("}") ? Type.Any : this.parse(state);
 			state.closeBraces();
 			state.next();
-			return Type.functionType([[retType, argTypes, variadic]]);
+			if (variadic && !argTypes.length && retType.isAny) {
+				return asynchronous ? Type.AsynchronousFunction : Type.SynchronousFunction;
+			}
+			return Type.functionType([[retType, argTypes, { asynchronous, variadic }]]);
 		}
 		else if (state.equals("(")) { // type grouping
 			state.next();

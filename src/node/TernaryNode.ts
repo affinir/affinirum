@@ -45,6 +45,7 @@ export class TernaryNode extends Node {
 		const branchType = this._cnode.type.isNever ? Type.Any : type;
 		this._tnode = this._tnode.compile(branchType);
 		this._enode = this._enode.compile(branchType);
+		this._asynchronous = this._cnode.asynchronous || this._tnode.asynchronous || this._enode.asynchronous;
 		return this;
 	}
 
@@ -52,6 +53,12 @@ export class TernaryNode extends Node {
 		return this._cnode.evaluate(frame)
 			? this._tnode.evaluate(frame)
 			: this._enode.evaluate(frame);
+	}
+
+	override async evaluateAsync(frame: CallFrame): Promise<Value> {
+		const condition = this._cnode.asynchronous ? await this._cnode.evaluateAsync(frame) : this._cnode.evaluate(frame);
+		const branch = condition ? this._tnode : this._enode;
+		return branch.asynchronous ? branch.evaluateAsync(frame) : branch.evaluate(frame);
 	}
 
 	override toString(ident: number = 0): string {

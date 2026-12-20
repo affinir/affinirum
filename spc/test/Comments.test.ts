@@ -12,12 +12,12 @@ describe("Script comments", () => {
 		["///\nignored\n///1", 1n],
 		["1+//////2", 3n],
 		["//////\n//////1", 1n],
-	])("preserves code after comments in %s", (source, expected) => {
-		expect(new Affinirum(source).evaluate()).toBe(expected);
+	])("preserves code after comments in %s", async (source, expected) => {
+		expect(await new Affinirum(source).evaluate()).toBe(expected);
 	});
 
-	it.each(["//", "//x", "//////"])("accepts a comment-only script %s", (source) => {
-		expect(new Affinirum(source).evaluate()).toBeUndefined();
+	it.each(["//", "//x", "//////"])("accepts a comment-only script %s", async (source) => {
+		expect(await new Affinirum(source).evaluate()).toBeUndefined();
 	});
 
 	it.each(["///", "////", "/////", "///unfinished"])("rejects an unterminated block comment %s", (source) => {
@@ -38,9 +38,9 @@ describe("Buffer comments", () => {
 		["00//ab\n11//cd\n22", [0x00, 0x11, 0x22]],
 		["00///ab///11///cd///22", [0x00, 0x11, 0x22]],
 		["00///ab///11//cd\n22", [0x00, 0x11, 0x22]],
-	])("preserves bytes and the closing quote around comments in %s", (contents, expected) => {
+	])("preserves bytes and the closing quote around comments in %s", async (contents, expected) => {
 		const expression = new Affinirum("val b=`" + contents + "`;b");
-		expect(new Uint8Array(expression.evaluate() as ArrayBuffer)).toEqual(new Uint8Array(expected));
+		expect(new Uint8Array(await expression.evaluate() as ArrayBuffer)).toEqual(new Uint8Array(expected));
 	});
 
 	it.each(["`00/11`", "`00///ab///g`"])("rejects invalid characters in %s", (source) => {

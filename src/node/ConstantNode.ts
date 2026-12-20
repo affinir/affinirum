@@ -30,7 +30,7 @@ export class ConstantNode extends Node {
 	}
 
 	override get constant(): boolean {
-		return !this._constant.type.isVolatileFunction;
+		return !this._constant.type.isAsynchronousFunction && !this._constant.type.isVolatileFunction;
 	}
 
 	override toString(ident: number = 0): string {

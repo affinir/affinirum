@@ -1,5 +1,8 @@
 export type PrimitiveValue = undefined | null | number | boolean | Date | bigint | ArrayBuffer | string;
-export type Value = PrimitiveValue | Value[] | { [ key: string ]: Value } | ((...args: any[]) => Value);
+export type Value = PrimitiveValue | Value[] | { [ key: string ]: Value } | ((...args: any[]) => Value | Promise<Value>);
+
+const normalizeResult = (value: Value): Value =>
+	typeof value === "bigint" ? BigInt.asIntN(64, value) : value;
 
 export const normalize = (value: Value, normalized?: WeakMap<object, Value>): Value => {
 	if (typeof value === "bigint") {
@@ -19,7 +22,9 @@ export const normalize = (value: Value, normalized?: WeakMap<object, Value>): Va
 	if (typeof value === "function") {
 		const copy = (...args: Value[]) => {
 			const result = value(...args);
-			return typeof result === "bigint" ? BigInt.asIntN(64, result) : result;
+			return result instanceof Promise
+				? result.then(normalizeResult)
+				: normalizeResult(result);
 		};
 		normalized.set(value, copy);
 		return copy;

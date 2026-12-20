@@ -2,22 +2,22 @@ import { Affinirum, Type, Value } from "../../../src/index.js";
 import { runAffinirumTests } from "../../util/AffinirumTest.js";
 
 describe("Array function test", () => {
-	it("joins arrays in order while preserving nested arrays", () => {
+	it("joins arrays in order while preserving nested arrays", async () => {
 		const expression = new Affinirum("Array.Join([1,[2,[3]]],[],[4,[5]])");
-		expect(expression.evaluate()).toEqual([1n, [2n, [3n]], 4n, [5n]]);
+		expect(await expression.evaluate()).toEqual([1n, [2n, [3n]], 4n, [5n]]);
 	});
 
-	it("preserves nested items when joining a single array", () => {
+	it("preserves nested items when joining a single array", async () => {
 		const expression = new Affinirum("Array.Join([[1,2],[3,[4]]])");
-		expect(expression.evaluate()).toEqual([[1n, 2n], [3n, [4n]]]);
+		expect(await expression.evaluate()).toEqual([[1n, 2n], [3n, [4n]]]);
 	});
 
-	it("joins into a fresh array while preserving inputs and nested references", () => {
+	it("joins into a fresh array while preserving inputs and nested references", async () => {
 		const nested = [1n, 2n];
 		const first = [nested];
 		const second = [3n];
 		const expression = new Affinirum("[first,second,Array.Join(first,second)]");
-		const [firstCopy, secondCopy, result] = expression.evaluate({ first, second }) as Value[][];
+		const [firstCopy, secondCopy, result] = await expression.evaluate({ first, second }) as Value[][];
 		expect(result).toEqual([nested, 3n]);
 		expect(result).not.toBe(firstCopy);
 		expect(result).not.toBe(secondCopy);
@@ -27,14 +27,14 @@ describe("Array function test", () => {
 		expect(secondCopy).toEqual([3n]);
 		expect(first).toEqual([[1n, 2n]]);
 		expect(second).toEqual([3n]);
-		const [, , repeated] = expression.evaluate({ first, second }) as Value[][];
+		const [, , repeated] = await expression.evaluate({ first, second }) as Value[][];
 		expect(repeated).toEqual([nested, 3n]);
 		expect(repeated).not.toBe(result);
 	});
 
-	it("gives composition callbacks immutable snapshots of the accumulated properties", () => {
+	it("gives composition callbacks immutable snapshots of the accumulated properties", async () => {
 		const expression = new Affinirum("var first:[:]=[:];var second:[:]=[:];val built=['a','b'].Compose(func(acc:[:],key:string):integer { if key=='a' then {first=acc}else{second=acc};1});[first,second,built]");
-		const result = expression.evaluate() as Value[];
+		const result = await expression.evaluate() as Value[];
 		expect(result).toEqual([{}, { a: 1n }, { a: 1n, b: 1n }]);
 		expect(result[0]).not.toBe(result[1]);
 		expect(result[1]).not.toBe(result[2]);
@@ -194,10 +194,10 @@ describe("Range operator", () => {
 		["3 .. 1", [1n, 2n, 3n]],
 		["3..3", [3n]],
 		["-2..1", [-2n, -1n, 0n, 1n]],
-	])("evaluates %s as an inclusive ascending integer array", (source, expected) => {
+	])("evaluates %s as an inclusive ascending integer array", async (source, expected) => {
 		const expression = new Affinirum(source);
 		expect(expression.type.equals(Type.arrayType(Type.Integer))).toBe(true);
-		expect(expression.evaluate()).toEqual(expected);
+		expect(await expression.evaluate()).toEqual(expected);
 	});
 
 	it.each<[string, Value]>([
@@ -206,17 +206,17 @@ describe("Range operator", () => {
 		["[1,2,3]==1..2+1", true],
 		["(1..3).Length", 3n],
 		["[1..3]", [[1n, 2n, 3n]]],
-	])("respects precedence and grouping in %s", (source, expected) => {
-		expect(new Affinirum(source).evaluate()).toEqual(expected);
+	])("respects precedence and grouping in %s", async (source, expected) => {
+		expect(await new Affinirum(source).evaluate()).toEqual(expected);
 	});
 
-	it("infers integer bounds and reevaluates them with the current inputs", () => {
+	it("infers integer bounds and reevaluates them with the current inputs", async () => {
 		const expression = new Affinirum("start..end");
 		const variables = expression.variables();
 		expect(variables.start.equals(Type.Integer)).toBe(true);
 		expect(variables.end.equals(Type.Integer)).toBe(true);
-		expect(expression.evaluate({ start: 1n, end: 3n })).toEqual([1n, 2n, 3n]);
-		expect(expression.evaluate({ start: 4n, end: 2n })).toEqual([2n, 3n, 4n]);
+		expect(await expression.evaluate({ start: 1n, end: 3n })).toEqual([1n, 2n, 3n]);
+		expect(await expression.evaluate({ start: 4n, end: 2n })).toEqual([2n, 3n, 4n]);
 	});
 
 	it.each(["1.0..3", "1..3.0"])("rejects non-integer bounds in %s", (source) => {

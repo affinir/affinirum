@@ -28,9 +28,9 @@ export const funcSplice = new Constant(
 				value.slice(Number(start)).slice(Math.max(0, Number(remove))),
 			),
 	Type.functionType([
-		[Type.Buffer, [Type.Buffer, Type.Integer, Type.Integer, typeBufferArray], true],
-		[Type.String, [Type.String, Type.Integer, Type.Integer, typeStringArray], true],
-		[Type.Array, [Type.Array, Type.Integer, Type.Integer, typeArrayArray], true],
+		[Type.Buffer, [Type.Buffer, Type.Integer, Type.Integer, typeBufferArray], { variadic: true }],
+		[Type.String, [Type.String, Type.Integer, Type.Integer, typeStringArray], { variadic: true }],
+		[Type.Array, [Type.Array, Type.Integer, Type.Integer, typeArrayArray], { variadic: true }],
 	]),
 );
 
@@ -43,8 +43,8 @@ export const funcInject	= new Constant(
 				value.slice(Number(start)),
 			),
 	Type.functionType([
-		[Type.Buffer, [Type.Buffer, Type.Integer, typeBufferArray], true],
-		[Type.String, [Type.String, Type.Integer, typeStringArray], true],
-		[Type.Array, [Type.Array, Type.Integer, typeArrayArray], true],
+		[Type.Buffer, [Type.Buffer, Type.Integer, typeBufferArray], { variadic: true }],
+		[Type.String, [Type.String, Type.Integer, typeStringArray], { variadic: true }],
+		[Type.Array, [Type.Array, Type.Integer, typeArrayArray], { variadic: true }],
 	]),
 );

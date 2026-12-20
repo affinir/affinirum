@@ -68,23 +68,23 @@ describe("AN function test", () => {
 		},
 	]);
 
-	it("parses nested AN literals", () => {
+	it("parses nested AN literals", async () => {
 		const literal = "[\"bool\":true,\"time\":@2020-01-02T16:10:00.000Z,\"float\":-1.25,\"integer\":-2,\"buffer\":`0aff`,\"string\":\"line\\n\",\"array\":[,false],\"object\":[:]]";
 		const expression = new Affinirum("AN.Format(AN.Parse(value))");
-		expect(expression.evaluate({ value: literal }) as string).toBe(literal.replace("[,false]", "[null,false]"));
+		expect(await expression.evaluate({ value: literal }) as string).toBe(literal.replace("[,false]", "[null,false]"));
 	});
 
-	it("formats scientific-notation floats through constant and runtime AN calls", () => {
+	it("formats scientific-notation floats through constant and runtime AN calls", async () => {
 		const constant = new Affinirum("AN.Format(1e21)");
-		expect(constant.evaluate() as string).toBe("1e+21");
+		expect(await constant.evaluate() as string).toBe("1e+21");
 		const runtime = new Affinirum("AN.Parse(AN.Format(value))");
 		for (const value of [1e21, -1e21, Number.MAX_VALUE, -Number.MAX_VALUE]) {
-			expect(runtime.evaluate({ value })).toBe(value);
+			expect(await runtime.evaluate({ value })).toBe(value);
 		}
 	});
 
-	it("does not evaluate expressions while parsing AN literals", () => {
+	it("does not evaluate expressions while parsing AN literals", async () => {
 		const expression = new Affinirum("AN.Parse(\"Integer(1.2)\")");
-		expect(() => expression.evaluate()).toThrow(/invalid value Integer/);
+		await expect(expression.evaluate()).rejects.toThrow(/invalid value Integer/);
 	});
 });

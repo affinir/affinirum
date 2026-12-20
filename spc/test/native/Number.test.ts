@@ -221,19 +221,19 @@ describe("Number function test", () => {
 			["2 ** 3 * 2", 16n],
 			["-2 ** 2", -4n],
 			["(-2) ** 2", 4n],
-		])("evaluates %s with integer type", (script, expected) => {
+		])("evaluates %s with integer type", async (script, expected) => {
 			const expression = new Affinirum(script);
 			expect(expression.type.equals(Type.Integer)).toBe(true);
-			expect(expression.evaluate()).toBe(expected);
+			expect(await expression.evaluate()).toBe(expected);
 		});
 
-		it("evaluates declared integer inputs", () => {
+		it("evaluates declared integer inputs", async () => {
 			const expression = new Affinirum("a**b", {
 				strict: true,
 				variables: { a: Type.Integer, b: Type.Integer },
 			});
 			expect(expression.type.equals(Type.Integer)).toBe(true);
-			expect(expression.evaluate({ a: 2n, b: 3n })).toBe(8n);
+			expect(await expression.evaluate({ a: 2n, b: 3n })).toBe(8n);
 		});
 
 		it.each(["2 * * 3", "2 *** 3"])("rejects %s", (script) => {
@@ -254,17 +254,17 @@ describe("Number function test", () => {
 			["(-7.5).Modulo(2.0)", "a.Modulo(b)", -7.5, 2, 0.5],
 			["9.0 ** 0.5", "a ** b", 9, 0.5, 3],
 			["9.0.Power(0.5)", "a.Power(b)", 9, 0.5, 3],
-		])("evaluates %s with literals and declared float inputs", (literalScript, inputScript, a, b, expected) => {
+		])("evaluates %s with literals and declared float inputs", async (literalScript, inputScript, a, b, expected) => {
 			const literal = new Affinirum(literalScript);
 			expect(literal.type.equals(Type.Float)).toBe(true);
-			expect(literal.evaluate()).toBe(expected);
+			expect(await literal.evaluate()).toBe(expected);
 
 			const expression = new Affinirum(inputScript, {
 				strict: true,
 				variables: { a: Type.Float, b: Type.Float },
 			});
 			expect(expression.type.equals(Type.Float)).toBe(true);
-			expect(expression.evaluate({ a, b })).toBe(expected);
+			expect(await expression.evaluate({ a, b })).toBe(expected);
 		});
 	});
 
@@ -274,19 +274,19 @@ describe("Number function test", () => {
 			[Type.Float, Type.Float, Type.OptionalFloat, 9, 2],
 			[Type.Float, Type.Integer, Type.OptionalFloat, 9, 2n],
 			[Type.Integer, Type.Float, Type.OptionalFloat, 9n, 2],
-		])("declares %s.Root(%s) as %s", (valueType, indexType, resultType, value, index) => {
+		])("declares %s.Root(%s) as %s", async (valueType, indexType, resultType, value, index) => {
 			const config = { strict: true, variables: { value: valueType, index: indexType } };
 			const expression = new Affinirum("value.Root(index)", { ...config, type: resultType });
 			expect(expression.type.equals(resultType)).toBe(true);
-			expect(expression.evaluate({ value, index })).toBe(typeof value === "bigint" && typeof index === "bigint" ? 3n : 3);
+			expect(await expression.evaluate({ value, index })).toBe(typeof value === "bigint" && typeof index === "bigint" ? 3n : 3);
 
 			for (const invalidIndex of typeof index === "bigint" ? [0n, -2n] : [0, -2]) {
-				const result = expression.evaluate({ value, index: invalidIndex });
+				const result = await expression.evaluate({ value, index: invalidIndex });
 				expect(result).toBeUndefined();
 				expect(expression.type.acceptsValue(result)).toBe(true);
 			}
 
-			const result = expression.evaluate({ value: typeof value === "bigint" ? -16n : -16, index });
+			const result = await expression.evaluate({ value: typeof value === "bigint" ? -16n : -16, index });
 			if (valueType.isInteger && indexType.isInteger) {
 				expect(result).toBeUndefined();
 			}
@@ -301,20 +301,20 @@ describe("Number function test", () => {
 		it.each<[string, Type, number | undefined]>([
 			["9.0.Root(2.0)", Type.Float, 3],
 			["(-16).Root(2)", Type.Null, undefined],
-		])("folds %s to its concrete result type", (script, type, expected) => {
+		])("folds %s to its concrete result type", async (script, type, expected) => {
 			const expression = new Affinirum(script);
 			expect(expression.type.equals(type)).toBe(true);
-			expect(expression.evaluate()).toBe(expected);
+			expect(await expression.evaluate()).toBe(expected);
 		});
 
-		it("accepts Root in a function with an optional return type", () => {
+		it("accepts Root in a function with an optional return type", async () => {
 			const expression = new Affinirum("val f=func(a:integer,b:integer):integer? { a.Root(b)};f(a,b)", {
 				strict: true,
 				variables: { a: Type.Integer, b: Type.Integer },
 			});
 			expect(expression.type.equals(Type.OptionalInteger)).toBe(true);
-			expect(expression.evaluate({ a: 9n, b: 2n })).toBe(3n);
-			expect(expression.evaluate({ a: -16n, b: 2n })).toBeUndefined();
+			expect(await expression.evaluate({ a: 9n, b: 2n })).toBe(3n);
+			expect(await expression.evaluate({ a: -16n, b: 2n })).toBeUndefined();
 		});
 
 		runAffinirumTests([
@@ -354,26 +354,26 @@ describe("Number function test", () => {
 			},
 		]);
 
-		it("returns NaN for even roots of negative floating-point values", () => {
+		it("returns NaN for even roots of negative floating-point values", async () => {
 			const expression = new Affinirum("(-16.0).Root(2)");
-			expect(expression.evaluate() as number).toBeNaN();
+			expect(await expression.evaluate() as number).toBeNaN();
 		});
 
-		it("returns NaN for non-integer root indices of negative values", () => {
+		it("returns NaN for non-integer root indices of negative values", async () => {
 			const expression = new Affinirum("(-8).Root(2.5)");
-			expect(expression.evaluate() as number).toBeNaN();
+			expect(await expression.evaluate() as number).toBeNaN();
 		});
 
-		it("preserves negative zero for odd floating-point roots", () => {
+		it("preserves negative zero for odd floating-point roots", async () => {
 			const literal = new Affinirum("(-0.0).Root(3)");
-			expect(Object.is(literal.evaluate(), -0)).toBe(true);
+			expect(Object.is(await literal.evaluate(), -0)).toBe(true);
 			const input = new Affinirum("a.Root(3)");
-			expect(Object.is(input.evaluate({ a: -0 }), -0)).toBe(true);
+			expect(Object.is(await input.evaluate({ a: -0 }), -0)).toBe(true);
 		});
 
-		it("computes non-perfect odd floating-point roots", () => {
+		it("computes non-perfect odd floating-point roots", async () => {
 			const expression = new Affinirum("(-2.0).Root(3)");
-			expect(expression.evaluate() as number).toBeCloseTo(-1.2599210498948732, 12);
+			expect(await expression.evaluate() as number).toBeCloseTo(-1.2599210498948732, 12);
 		});
 	});
 });

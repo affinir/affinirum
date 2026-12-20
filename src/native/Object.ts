@@ -25,7 +25,7 @@ export const funcValues = new Constant(
 const funcMerge = new Constant(
 	(...values: { [ key: string ]: Value }[]) =>
 		values.reduce((acc, val) => Object.assign(acc, val), Object.create(null) as { [ key: string ]: Value }),
-	Type.functionType([[Type.Object, [Type.arrayType(Type.Object)], true]]),
+	Type.functionType([[Type.Object, [Type.arrayType(Type.Object)], { variadic: true }]]),
 );
 
 export const globObject = Object.assign(Object.create(null), {

@@ -42,11 +42,20 @@ export class ArrayNode extends Node {
 		this._type = never
 			? Type.Never
 			: Type.arrayType(this._uniform ? Type.union(...valTypes) : valTypes);
+		this._asynchronous = this._subnodes.some((node) => node.asynchronous);
 		return super.compile(type);
 	}
 
 	override evaluate(frame: CallFrame): Value {
 		const result = this._subnodes.map((node) => node.evaluate(frame));
+		return frame.define(result, this.type);
+	}
+
+	override async evaluateAsync(frame: CallFrame): Promise<Value> {
+		const result: Value[] = [];
+		for (const node of this._subnodes) {
+			result.push(node.asynchronous ? await node.evaluateAsync(frame) : node.evaluate(frame));
+		}
 		return frame.define(result, this.type);
 	}
 

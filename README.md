@@ -43,29 +43,29 @@ Affinirum runs in browsers and Node.js with an ES2022 runtime. The package provi
 npm install affinirum
 ```
 
-Create an instance to compile a script, then call `evaluate` with its inputs. Reuse the instance to avoid parsing again:
+Create an instance to compile a script, then await `evaluate()` with its inputs. Reuse the instance to avoid parsing again.
 
 ```js
 import { Affinirum } from "affinirum";
 
 const expression = new Affinirum("a + b");
-console.log(expression.evaluate({ a: 10n, b: 20n })); // 30n
-console.log(expression.evaluate({ a: 40n, b: 2n })); // 42n
+console.log(await expression.evaluate({ a: 10n, b: 20n })); // 30n
+console.log(await expression.evaluate({ a: 40n, b: 2n })); // 42n
 ```
 
 The `n` suffix belongs to JavaScript's `bigint` syntax. Inside an Affinirum script, write integers as `10`, not `10n`.
 JavaScript `number` inputs represent Affinirum floats; `bigint` inputs represent integers.
 
-CommonJS applications can use `require`:
+CommonJS applications can use `require` and handle the promise with `.then()`.
 
 ```js
 const { Affinirum } = require("affinirum");
 
-console.log(new Affinirum("1 + 2").evaluate()); // 3n
+new Affinirum("1 + 2").evaluate().then(console.log); // 3n
 ```
 
 The examples under **Language basics** contain Affinirum source. Pass them as strings to `new Affinirum(script)`.
-Scripts without external inputs can be evaluated with `evaluate()`.
+For scripts without external inputs, use `await expression.evaluate()`.
 
 ## Language basics
 
@@ -130,8 +130,8 @@ A read or assignment expression can have a more specific type than the binding. 
 
 Bindings declared inside a block are local to that block. Names must start with an ASCII letter, `$`, or `_`,
 followed by any combination of those characters and digits, such as `x`, `_a1$`, or `abc25`.
-Language keywords, including `var`, `val`, `func`, `function`, `if`, `then`, `else`, `match`, `when`, `while`, `loop`, `until`, `next`, and `exit`, are reserved,
-as are type names and their aliases.
+Language keywords, including `var`, `val`, `func`, `function`, `proc`, `procedure`, `if`, `then`, `else`, `match`, `when`,
+`while`, `loop`, `until`, `next`, and `exit`, are reserved, as are type names and their aliases.
 
 Built-in methods that transform arrays or objects produce replacement values while preserving their inputs.
 Concatenation follows the same rule.
@@ -257,8 +257,9 @@ The inferred result type includes `null` even when the loop has no precondition.
 
 ### Functions and returns
 
-Define a function with `func(name: type, ...): return-type { ... }`. The keyword `function` is a synonym for `func`.
-Braces around the body are required.
+Define a synchronous function with `func(name: type, ...): return-type { ... }` or an asynchronous procedure
+with `proc(name: type, ...): return-type { ... }`. The long forms are `function` and `procedure`.
+Both can return values and require braces around the body.
 Omit the colon and return type to use `any`, as in `func(value) { value }`.
 Braces containing a parenthesized expression, such as `{(value)}`, are ordinary code blocks.
 The last expression supplies the function's result. Use `-> value` to return early from the current function,
@@ -274,7 +275,22 @@ absolute(-5) // 5
 
 A return annotation can be a union, as in `func(value: integer): integer | string { value }`.
 
-Functions are values and can be passed as callbacks. A final variadic parameter collects the remaining arguments into
+The compiler treats a call to a procedure as asynchronous even when its body contains only synchronous calls.
+A function can create or return a procedure. Only a procedure or the top-level script can call a procedure.
+
+```text
+val getPrice = proc(id: integer): float {
+    lookup(id)
+};
+getPrice(42)
+```
+
+Here the host declares `lookup` as `Type.functionType([[Type.Float, [Type.Integer], { asynchronous: true }]])`.
+After compilation, `expression.asynchronous` reports whether evaluating the script may involve an asynchronous call.
+Declaring or returning a procedure alone leaves this property `false`. When a script returns a procedure,
+`await expression.evaluate()` yields a callable function that returns a promise on each invocation.
+
+Functions and procedures are values and can be passed as callbacks. A final variadic parameter collects the remaining arguments into
 an array. Use `...integer` for integer arguments and `...any` for arguments of any type.
 In a function literal, `values: ...` is shorthand for `values: ...any`; function types require the explicit `...any`.
 
@@ -383,28 +399,45 @@ Each `?.` applies to one step, so use it at each step that can receive `null`, a
 | `string` | Text |
 | `[]` | A sequence whose items can have any type |
 | `[:]` | Named properties whose values can have any type |
-| `{:}` | Function with an unspecified signature |
 | `any` | A type that accepts any value |
-| `{(integer): string}` | Function taking an integer and returning a string |
+| `f:{}` | Synchronous function with unspecified parameters and an `any` result |
+| `p:{}` | Function or procedure with unspecified parameters and an `any` result, called asynchronously |
+| `f:{integer}` | Function with unspecified parameters returning an integer |
+| `p:{integer}` | Procedure with unspecified parameters returning an integer |
+| `f():{}` | Function taking no arguments and returning `any` |
+| `p():{}` | Procedure taking no arguments and returning `any` |
+| `f(integer):{string}` | Synchronous function taking an integer and returning a string |
+| `p(integer):{string}` | Asynchronous procedure taking an integer and returning a string |
 | `integer?` | An integer or `null` |
 | `integer \| string` | Union of types |
 
 Append `?` to a named, array, object, function, or parenthesized type to include `null`. For example, `[]?`, `[:]?`,
-`{:}?`, and `(integer | string)?` are optional types. The suffix is invalid on `null` and `never`, including when
-parenthesized. `{(): integer}?` is a nullable function, and `{(): integer?}` is a function with a nullable result.
+`p:{}?`, and `(integer | string)?` are optional types. The suffix is invalid on `null` and `never`, including when
+parenthesized. `f():{integer}?` is a nullable function, and `f():{integer?}` is a function with a nullable result.
 
-Parentheses group types, as in `(integer | string)`. Write a function type as `{(parameter-types): return-type}`.
-The return type is required. For example, `{():any}` describes a zero-argument function that may return any value.
-The generic type `{:}` accepts functions of any signature.
+Parentheses group types, as in `(integer | string)`. Write a function type as `f(parameter-types):{return-type}`
+or a procedure type as `p(parameter-types):{return-type}`. The letters `f` and `p` remain available as variable names.
 
-The closing `}` marks the end of a function type. `{(integer): string | null}` describes a function that can
-return `null`, while `{(integer): string} | null` describes a function or `null`. In `{(): [...string | null]}`,
+Omit the parentheses to leave the parameters unspecified. The compiler then accepts any number of arguments
+and still checks the return type. For example, `f:{i64}` can describe a function with any parameter list,
+while `f():{i64}` requires zero arguments. Empty result braces mean `any`, so `p():{}` and `p():{any}` are equivalent.
+Use `p():{null}` for a procedure that takes no arguments and returns no value.
+
+Use `f:{}` when a callback must be synchronous. Use `p:{}` to accept both functions and procedures.
+The compiler treats every call through `p:{}` as asynchronous, even when the supplied callback is a function.
+
+The closing `}` marks the end of a function type. `f(integer):{string | null}` describes a function that can
+return `null`, while `f(integer):{string} | null` describes a function or `null`. In `f():{[...string | null]}`,
 the brackets enclose the union of array item types.
 
-Combine function types with `&` to declare overloads, as in `{(integer):string}&{(string):integer}`.
+Combine function types with `&` to declare overloads, as in `f(integer):{string}&f(string):{integer}`.
+Inside the result braces, `&` combines the signatures of the returned function, as in `f():{f(integer):{string}&f(string):{integer}}`.
+Place a generic fallback last. For example, `f(string):{integer}&f:{}` gives a string argument an integer result.
+If any signature uses `p`, the compiler treats every call as asynchronous. For example, both the integer and string
+overloads of `p(integer):{float}&f(string):{float}` require an asynchronous call.
 A call must match one of the signatures. In type expressions, `?` binds more tightly than `&`, and `&` binds
 more tightly than `|`. Group an overloaded type before `?` to make the whole function nullable, as in
-`({(integer):string}&{(string):integer})?`. Overload operands must be function types.
+`(f(integer):{string}&f(string):{integer})?`. Overload operands must be function types.
 
 Type checking is intentionally permissive. See [Detailed type rules](#detailed-type-rules) for structural types,
 callback compatibility, and variadic signatures.
@@ -465,7 +498,7 @@ Argument lists, fixed parameter lists, array or object entry lists, and tuple or
 A variadic parameter must be last, without a trailing comma. Uniform array and object types close immediately after
 their item or value type; tuple or record prefixes with uniform tails are not supported.
 
-A final variadic parameter collects zero or more arguments into an array. `{(...integer):null}` is the function
+A final variadic parameter collects zero or more arguments into an array. `f(...integer):{null}` is the function
 type, and `func(a: ...integer):null {}` is a function value of that type. Each collected argument must be an integer,
 and `a` has type `[...integer]` inside the function.
 
@@ -532,16 +565,25 @@ Assignment can also appear inside another expression: `a + b = 3` means `a + (b 
 An input variable is a name that resolves to neither a scope variable nor a built-in. The host supplies its value, and the
 script can only read the binding.
 
+`evaluate()` always returns a `Promise<Value>`. Use `await expression.evaluate(inputs)` to get the result.
+When `expression.asynchronous` is `false`, the script runs synchronously before `evaluate()` returns its promise.
+The compiler records which parts of the script may make asynchronous calls. Even in a script that calls a
+procedure, synchronous parts run directly. For example, a loop that only performs arithmetic runs synchronously
+even if the next statement calls a procedure. Arguments are evaluated from left to right, and unused operands
+and branches are skipped.
+
 Set `config.timeout` to a positive number of milliseconds to give each evaluation a default deadline. The default is `0`,
-which disables the deadline. A positive `timeout` passed to `evaluate` overrides the configured value for that call.
+which disables the deadline. A positive `timeout` passed to `evaluate()` overrides the configured value for that call.
 Omitting the override or passing zero or a negative value uses the configured default. The evaluator checks the deadline
-before each loop condition and when entering a script function.
+before each loop condition and when entering a script function or procedure. Time spent waiting for a host promise
+counts toward the deadline. The evaluator cannot interrupt a pending host operation.
 
 - A type supplied in `config.variables` stays fixed in either mode.
 - Strict mode requires a configured type for every referenced input.
 - Non-strict mode allows implicit inputs. An implicit input starts at `any` and accumulates the union of the types expected
   at its uses. This includes uses in skipped branches, skipped loop bodies, and functions that are never called.
-  An unconstrained use contributes no type information.
+  An unconstrained use contributes no type information. A call to an implicit input defaults to `f:{}` unless
+  an earlier use supplied a callable type. Declare host procedures explicitly.
 
 ### Typed inputs and strict mode
 
@@ -559,7 +601,7 @@ const expression = new Affinirum("price * quantity", {
     },
 });
 
-console.log(expression.evaluate({ price: 12.5, quantity: 3n })); // 37.5
+console.log(await expression.evaluate({ price: 12.5, quantity: 3n })); // 37.5
 ```
 
 - `variables` declares input value types; structured types can be built with helpers such as `Type.arrayType(Type.Integer)`
@@ -577,15 +619,16 @@ the script sees the same copy through both.
 | --- | --- |
 | `script` | Original script text |
 | `type` | Inferred result `Type`; use `.toString()` for its readable form |
+| `asynchronous` | Whether the compiled script may perform an asynchronous call |
 | `variables()` | Record of referenced input names and their inferred or declared types |
 | `toString()` | Compiled tree representation |
-| `evaluate(inputs?, timeout?)` | Script result as a JavaScript value |
+| `evaluate(inputs?, timeout?)` | `Promise<Value>` |
 
 ### Host functions
 
 Declare a function's type in `variables`, then supply its JavaScript implementation on evaluation.
-`Type.functionType` takes an array of signatures. Each signature lists the return type and parameter types.
-The optional third entry defaults to `false`. Set it to `true` for a variadic signature.
+`Type.functionType(signatures, options?)` takes an array of signatures. Each signature starts with the return type
+and an array of parameter types. The optional third entry sets `asynchronous` and `variadic` for that signature.
 
 ```ts
 import { Affinirum, Type } from "affinirum";
@@ -599,18 +642,32 @@ const expression = new Affinirum("discount(total)", {
     },
 });
 
-const result = expression.evaluate({
+const result = await expression.evaluate({
     total: 100,
     discount: (amount: number) => amount * 0.9,
 }); // 90
 ```
 
-Affinirum checks that each input function is callable. The host must supply synchronous functions whose results match
-their declared Affinirum types. Each distinct input function gets one wrapper per evaluation, even if it appears in
-several places or inside an array or record.
+Affinirum checks that each input function is callable. Declare a host function that can return a promise with
+`asynchronous: true`. Its return type describes the resolved value. A procedure can also return that value directly.
 
-The wrapper forwards the arguments directly to the host function. If the function returns a `bigint`, the wrapper
-converts it to a signed 64-bit integer. For example, `2n ** 63n` becomes `-(2n ** 63n)`. The same rule applies when
+```ts
+const expression = new Affinirum("lookup(42) + 1", {
+    variables: {
+        lookup: Type.functionType([[Type.Integer, [Type.Integer], { asynchronous: true }]]),
+    },
+});
+
+const result = await expression.evaluate({
+    lookup: (id: bigint) => Promise.resolve(id * 2n),
+}); // 85n
+```
+
+Host results must match their declared Affinirum types. If a host call returns a promise during synchronous
+execution, `evaluate()` rejects.
+Each distinct input function gets one wrapper per evaluation, even if it appears in several places or inside an array
+or record. The wrapper forwards arguments directly to the host function and converts a returned or resolved `bigint`
+to a signed 64-bit integer. For example, `2n ** 63n` becomes `-(2n ** 63n)`. The same rule applies when
 built-ins such as `Derive` or `Reduce` call the function.
 
 If the host function returns an array, a record, or another function, the script receives that same value by reference.
@@ -618,7 +675,7 @@ The host must keep integers inside those arrays and records within the signed 64
 to integers produced by a returned function and to integers passed as arguments when JavaScript calls a script function
 directly. Use ordinary arrays with data elements. Create records with `Object.create(null)` and use enumerable string keys
 for their data fields.
-`evaluate()` returns the script result, converting a top-level `null` to `undefined`.
+`evaluate()` converts a top-level `null` to `undefined`.
 
 List multiple signatures in one `Type.functionType` call when the implementation supports overloads:
 
@@ -629,10 +686,25 @@ const identityType = Type.functionType([
 ]);
 ```
 
-The equivalent script type is `{(integer):integer}&{(string):string}`.
+The equivalent script type is `f(integer):{integer}&f(string):{string}`.
 
-Pass `true` as the second argument to `Type.functionType` for a volatile function, whose calls are excluded from
-constant folding.
+Set `asynchronous: true` on any signature to mark all calls to the function as asynchronous. For a function whose
+result can change between calls, pass `{ volatile: true }` as the second argument to `Type.functionType`.
+
+```ts
+const lookupType = Type.functionType([
+    [Type.Float, [Type.Integer], { asynchronous: true }],
+    [Type.Float, [Type.String]],
+], { volatile: true });
+```
+
+For explicit signatures all three options default to `false`. The compiler skips constant folding for asynchronous or volatile functions.
+
+Use `Type.SynchronousFunction` for `f:{}` and `Type.AsynchronousFunction` for `p:{}`.
+`Type.Function` is an alias for `Type.AsynchronousFunction`. Calling `Type.functionType()` without signatures
+also produces `p:{}`. The explicit signature `[Type.Any, [], { variadic: true }]` produces `f:{}`.
+For `f:{integer}`, use `Type.functionType([[Type.Integer, [], { variadic: true }]])`.
+For `f():{integer}`, use `Type.functionType([[Type.Integer, []]])`.
 
 ### JavaScript value mapping
 
@@ -647,15 +719,17 @@ constant folding.
 | `string` | `string` |
 | `[]` | Array of supported values |
 | `[:]` | Object containing supported values |
-| `{:}` | Synchronous JavaScript function |
+| `f:{}` | JavaScript function returning a value directly |
+| `p:{}` | JavaScript function returning a value or a promise for a value |
 
 For example, supply `quantity: 3n` for an integer input; `quantity: 3` supplies a float.
 
 ### Errors
 
-Syntax and compilation errors are thrown by the constructor. Missing inputs, incompatible input values, and other
-evaluation failures are thrown by `evaluate`. Errors reported by the parser or type checker include a source position
-and an excerpt. Catch errors around both construction and evaluation:
+The constructor throws syntax and compilation errors. Evaluation failures reject the promise returned by
+`evaluate()`, including missing inputs, type mismatches and host procedure rejections.
+Errors reported by the parser or type checker include a source position and an excerpt.
+Use `await` inside `try` to catch both synchronous and asynchronous errors.
 
 ```js
 import { Affinirum, Type } from "affinirum";
@@ -665,7 +739,7 @@ try {
         strict: true,
         variables: { quantity: Type.Integer },
     });
-    expression.evaluate({ quantity: "three" }); // Throws: an integer was expected.
+    await expression.evaluate({ quantity: "three" }); // Rejects because quantity must be an integer.
 } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
 }
@@ -835,9 +909,9 @@ JSON.Format(["missing": null, "count": 1])  // '{"missing":null,"count":"1"}'
 - **any.Coalesce(otherwise: any):any** — Return the receiver, or evaluate and return `otherwise` when the receiver is `null`
 - **any.Equals(value: any):boolean** — Test whether the values are equal
 - **any.NotEquals(value: any):boolean** — Test whether the values differ
-- **(boolean | buffer | {:}).Encode():buffer** — Encode value to buffer
+- **(boolean | buffer | p:{}).Encode():buffer** — Encode value to buffer
 - **(null | timestamp | float | integer | string | [] | [:]).Encode(encoding: string?):buffer** — Encode a value; timestamps support `i32` and `i32le` minutes or `i64` and `i64le` milliseconds, while defaults are `i64` for timestamps and integers, `f64` for floats, and `utf8` for strings
-- **(boolean | string | {:}).Format():string** — Format value to string
+- **(boolean | string | p:{}).Format():string** — Format value to string
 - **(null | timestamp | float | integer | buffer | [] | [:]).Format(formatting: string?):string** — Format a value; buffers use `hex` by default and also support `base64`
 
 #### Aggregable Functions
@@ -852,18 +926,18 @@ JSON.Format(["missing": null, "count": 1])  // '{"missing":null,"count":"1"}'
 
 #### Array Functions
 
-- **[].First(condition: {(any, integer, []):boolean}):any** — First item satisfying condition, or `null` if none does
-- **[].Last(condition: {(any, integer, []):boolean}):any** — Last item satisfying condition, or `null` if none does
-- **[].FirstIndex(condition: {(any, integer, []):boolean}):integer?** — First index satisfying condition, or `null` if none does
-- **[].LastIndex(condition: {(any, integer, []):boolean}):integer?** — Last index satisfying condition, or `null` if none does
-- **[].Every(condition: {(any, integer, []):boolean}):boolean** — All items satisfy condition
-- **[].Any(condition: {(any, integer, []):boolean}):boolean** — Any item satisfies condition
+- **[].First(condition: f(any, integer, []):{boolean}):any** — First item satisfying condition, or `null` if none does
+- **[].Last(condition: f(any, integer, []):{boolean}):any** — Last item satisfying condition, or `null` if none does
+- **[].FirstIndex(condition: f(any, integer, []):{boolean}):integer?** — First index satisfying condition, or `null` if none does
+- **[].LastIndex(condition: f(any, integer, []):{boolean}):integer?** — Last index satisfying condition, or `null` if none does
+- **[].Every(condition: f(any, integer, []):{boolean}):boolean** — All items satisfy condition
+- **[].Any(condition: f(any, integer, []):{boolean}):boolean** — Any item satisfies condition
 - **[].Reverse():[]** — Reversed array
 - **[].Flatten(depth: integer = 1):[]** — Flatten array
-- **[].Derive(transformation: {(any, integer, []):any}):[]** — Derived array
-- **[].Filter(condition: {(any, integer, []):boolean}):[]** — Filtered array
-- **[].Reduce(reducer: {(any, any, integer, []):any}, initial: any = null):any** — Reduced value
-- **[...string].Compose(generator: {([:], string, integer, []):any}):[:]** - Compose an object from an array of string keys
+- **[].Derive(transformation: f(any, integer, []):{}):[]** — Derived array
+- **[].Filter(condition: f(any, integer, []):{boolean}):[]** — Filtered array
+- **[].Reduce(reducer: f(any, any, integer, []):{}, initial: any = null):any** — Reduced value
+- **[...string].Compose(generator: f([:], string, integer, []):{}):[:]** - Compose an object from an array of string keys
 
 `Reduce` uses `initial` as the accumulator when it is non-null. If `initial` is omitted or `null`, it starts with the
 first item and raises an error for an empty array.
@@ -1014,15 +1088,17 @@ for every possible runtime value.
 - Function parameter types are checked contravariantly where both signatures declare a parameter. The receiving
   function must accept the full expected parameter type, including `null` when present. Return types are checked
   covariantly: the returned type must fit the expected result type. `any` remains compatible with any parameter type.
-- Function-type compatibility distinguishes fixed and variadic signatures. Two non-generic variadic signatures must
-  declare their variadic parameter in the same position to be compatible.
+- A synchronous function can satisfy a procedure type. A synchronous function type requires a value known to be synchronous.
+- If either signature omits the parameter list, compatibility still checks the return type and whether the call
+  can be asynchronous. When both lists are present, fixed and variadic signatures are distinct. Two variadic
+  signatures must declare their variadic parameter in the same position to be compatible.
 
 For example, a callback `func(value: float):boolean { value > 0}` is compatible with an expected callback type such as
-`{(any, integer, []):boolean}`. The array method supplies all three arguments, and the callback can ignore
+`f(any, integer, []):{boolean}`. The array method supplies all three arguments, and the callback can ignore
 the index and array. `any` keeps the item type flexible.
 
-For a variadic host function, set the third entry of the signature to `true` and declare its last parameter as a uniform
-array type. Use `Type.Array` to accept arguments of any type. Affinirum passes the arguments
+For a variadic host function, set the third entry of the signature to `{ variadic: true }` and declare its last
+parameter as a uniform array type. Use `Type.Array` to accept arguments of any type. Affinirum passes the arguments
 individually. The JavaScript implementation collects the trailing arguments with a rest parameter.
 
 ```ts
@@ -1031,16 +1107,16 @@ import { Affinirum, Type } from "affinirum";
 const expression = new Affinirum("sum(1, 2, 3)", {
     strict: true,
     variables: {
-        sum: Type.functionType([[Type.Integer, [Type.arrayType(Type.Integer)], true]]),
+        sum: Type.functionType([[Type.Integer, [Type.arrayType(Type.Integer)], { variadic: true }]]),
     },
 });
 
-const result = expression.evaluate({
+const result = await expression.evaluate({
     sum: (...values: bigint[]) => values.reduce((total, value) => total + value, 0n),
 }); // 6n
 ```
 
-When JavaScript calls a variadic script function returned by `evaluate()`, pass the arguments individually as well.
+When JavaScript calls a variadic script function obtained from `await expression.evaluate()`, pass the arguments individually as well.
 
 Casts require source and target types to overlap at compile time. At runtime, the evaluated value must satisfy the
 target type.

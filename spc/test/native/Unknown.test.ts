@@ -9,8 +9,8 @@ const comparison = new Affinirum(`[
 ]`);
 const uniqueValues = new Affinirum("Array.Unique(values)");
 
-const expectEqualityInBothOrders = (a: Value, b: Value, equal: boolean) => {
-	expect(comparison.evaluate({ a, b })).toEqual({
+const expectEqualityInBothOrders = async (a: Value, b: Value, equal: boolean) => {
+	expect(await comparison.evaluate({ a, b })).toEqual({
 		"==": [equal, equal],
 		"!=": [!equal, !equal],
 		Equals: [equal, equal],
@@ -167,20 +167,20 @@ describe("Mixed numeric equality", () => {
 		[NaN, 0n, false],
 		[Infinity, 0n, false],
 		[-Infinity, 0n, false],
-	])("compares float %s and integer %s in both operand orders", (float, integer, equal) => {
-		expectEqualityInBothOrders(float, integer, equal);
+	])("compares float %s and integer %s in both operand orders", async (float, integer, equal) => {
+		await expectEqualityInBothOrders(float, integer, equal);
 	});
 
 	it.each([
 		"9007199254740992.0 == 9007199254740993",
 		"9007199254740993 == 9007199254740992.0",
-	])("folds %s without losing integer precision", (script) => {
-		expect(new Affinirum(script).evaluate()).toBe(false);
+	])("folds %s without losing integer precision", async (script) => {
+		expect(await new Affinirum(script).evaluate()).toBe(false);
 	});
 
-	it("preserves distinct large values in Array.Unique regardless of their order", () => {
+	it("preserves distinct large values in Array.Unique regardless of their order", async () => {
 		for (const values of [[9007199254740992, 9007199254740993n], [9007199254740993n, 9007199254740992]]) {
-			expect(uniqueValues.evaluate({ values })).toEqual(values);
+			expect(await uniqueValues.evaluate({ values })).toEqual(values);
 		}
 	});
 });
@@ -197,30 +197,30 @@ describe("Object category equality", () => {
 		{ categories: "array and object with matching properties", a: [1n], b: { "0": 1n, length: 1n } },
 	];
 
-	it.each(pairs)("distinguishes $categories directly and inside arrays and objects", ({ a, b }) => {
-		expectEqualityInBothOrders(a, b, false);
-		expectEqualityInBothOrders([a], [b], false);
-		expectEqualityInBothOrders({ item: [a] }, { item: [b] }, false);
+	it.each(pairs)("distinguishes $categories directly and inside arrays and objects", async ({ a, b }) => {
+		await expectEqualityInBothOrders(a, b, false);
+		await expectEqualityInBothOrders([a], [b], false);
+		await expectEqualityInBothOrders({ item: [a] }, { item: [b] }, false);
 	});
 
-	it.each(pairs)("keeps $categories distinct in Array.Unique", ({ a, b }) => {
+	it.each(pairs)("keeps $categories distinct in Array.Unique", async ({ a, b }) => {
 		for (const values of [
 			[a, b], [b, a],
 			[[a], [b]], [[b], [a]],
 			[{ item: a }, { item: b }], [{ item: b }, { item: a }],
 		]) {
-			expect(uniqueValues.evaluate({ values })).toEqual(values);
+			expect(await uniqueValues.evaluate({ values })).toEqual(values);
 		}
 	});
 
-	it("still removes equal values within each category in Array.Unique", () => {
+	it("still removes equal values within each category in Array.Unique", async () => {
 		const values = [
 			new Date(0), new Date(0),
 			new Uint8Array([1]).buffer, new Uint8Array([1]).buffer,
 			[], [],
 			{}, {},
 		];
-		expect(uniqueValues.evaluate({ values }))
+		expect(await uniqueValues.evaluate({ values }))
 			.toEqual([new Date(0), new Uint8Array([1]).buffer, [], {}]);
 	});
 });
@@ -246,41 +246,41 @@ describe("Cyclic structural equality", () => {
 		}],
 	];
 
-	it.each(factories)("compares cyclic %s values with themselves and matching copies", (_category, create) => {
+	it.each(factories)("compares cyclic %s values with themselves and matching copies", async (_category, create) => {
 		const a = create(1n);
-		expectEqualityInBothOrders(a, a, true);
-		expectEqualityInBothOrders(a, create(1n), true);
+		await expectEqualityInBothOrders(a, a, true);
+		await expectEqualityInBothOrders(a, create(1n), true);
 	});
 
-	it.each(factories)("detects differences after a back-reference in cyclic %s values", (_category, create) => {
-		expectEqualityInBothOrders(create(1n), create(2n), false);
+	it.each(factories)("detects differences after a back-reference in cyclic %s values", async (_category, create) => {
+		await expectEqualityInBothOrders(create(1n), create(2n), false);
 	});
 
 	it.each<[bigint, boolean]>([
 		[1n, true],
 		[2n, false],
-	])("compares a shared child against distinct children with value %s", (value, equal) => {
+	])("compares a shared child against distinct children with value %s", async (value, equal) => {
 		const shared = { value: 1n };
 		const a = { first: shared, second: shared };
 		const b = { first: { value: 1n }, second: { value } };
-		expectEqualityInBothOrders(a, b, equal);
+		await expectEqualityInBothOrders(a, b, equal);
 	});
 
-	it("does not reuse compared pairs across evaluations", () => {
+	it("does not reuse compared pairs across evaluations", async () => {
 		const expression = new Affinirum("a==b");
 		const a = createObject(1n);
 		const b = createObject(1n);
-		expect(expression.evaluate({ a, b })).toBe(true);
+		expect(await expression.evaluate({ a, b })).toBe(true);
 		b.value = 2n;
-		expect(expression.evaluate({ a, b })).toBe(false);
+		expect(await expression.evaluate({ a, b })).toBe(false);
 	});
 
-	it.each(factories)("removes matching cyclic %s values in Array.Unique", (_category, create) => {
+	it.each(factories)("removes matching cyclic %s values in Array.Unique", async (_category, create) => {
 		const a = create(1n);
 		const b = create(1n);
 		const c = create(2n);
 		const expression = new Affinirum("[values,Array.Unique(values)]");
-		const [copies, result] = expression.evaluate({ values: [a, b, c] }) as Value[][];
+		const [copies, result] = await expression.evaluate({ values: [a, b, c] }) as Value[][];
 		expect(result).toHaveLength(2);
 		expect(result[0]).toBe(copies[0]);
 		expect(result[1]).toBe(copies[2]);

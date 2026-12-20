@@ -5,14 +5,14 @@ describe("String function test", () => {
 	it.each([
 		{ method: "CharAt", first: "a", middle: "b", last: "c" },
 		{ method: "CharCodeAt", first: 97n, middle: 98n, last: 99n },
-	])("$method reads by position and returns undefined for a numeric receiver", ({ method, first, middle, last }) => {
+	])("$method reads by position and returns undefined for a numeric receiver", async ({ method, first, middle, last }) => {
 		const script = new Affinirum(`s.${method}(p)`, { variables: { s: Type.Any } });
 		const s = "abc";
-		expect(script.evaluate({ s, p: 0n })).toBe(first);
-		expect(script.evaluate({ s, p: 1n })).toBe(middle);
-		expect(script.evaluate({ s, p: -1n })).toBe(last);
-		expect(script.evaluate({ s, p: 3n })).toBeUndefined();
-		expect(script.evaluate({ s: 42, p: 0n })).toBeUndefined();
+		expect(await script.evaluate({ s, p: 0n })).toBe(first);
+		expect(await script.evaluate({ s, p: 1n })).toBe(middle);
+		expect(await script.evaluate({ s, p: -1n })).toBe(last);
+		expect(await script.evaluate({ s, p: 3n })).toBeUndefined();
+		expect(await script.evaluate({ s: 42, p: 0n })).toBeUndefined();
 	});
 
 	runAffinirumTests([

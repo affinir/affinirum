@@ -61,6 +61,7 @@ export class ObjectNode extends Node {
 		this._type = never
 			? Type.Never
 			: Type.objectType(this._uniform ? Type.union(...this._subnodes.map(([, value]) => value.type)) : [...valTypes]);
+		this._asynchronous = this._subnodes.some(([key, value]) => key.asynchronous || value.asynchronous);
 		return super.compile(type);
 	}
 
@@ -68,6 +69,18 @@ export class ObjectNode extends Node {
 		const result: { [ key: string ]: Value } = Object.create(null);
 		for (const [key, value] of this._subnodes) {
 			result[key.evaluate(frame) as string] = value.evaluate(frame);
+		}
+		if (!this._type.acceptsValue(result)) {
+			this.throwError(`object value mismatch with expected type ${this._type}`);
+		}
+		return frame.define(result, this.type);
+	}
+
+	override async evaluateAsync(frame: CallFrame): Promise<Value> {
+		const result: { [ key: string ]: Value } = Object.create(null);
+		for (const [key, value] of this._subnodes) {
+			const name = key.asynchronous ? await key.evaluateAsync(frame) : key.evaluate(frame);
+			result[name as string] = value.asynchronous ? await value.evaluateAsync(frame) : value.evaluate(frame);
 		}
 		if (!this._type.acceptsValue(result)) {
 			this.throwError(`object value mismatch with expected type ${this._type}`);

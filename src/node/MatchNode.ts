@@ -43,6 +43,8 @@ export class MatchNode extends Node {
 			return [compiledKey, result.compile(reachable ? type : Type.Any)];
 		});
 		this._enode = this._enode.compile(reachable ? type : Type.Any);
+		this._asynchronous = this._mnode.asynchronous || this._enode.asynchronous ||
+			this._subnodes.some(([key, result]) => key.asynchronous || result.asynchronous);
 		return this;
 	}
 
@@ -54,6 +56,17 @@ export class MatchNode extends Node {
 			}
 		}
 		return this._enode.evaluate(frame);
+	}
+
+	override async evaluateAsync(frame: CallFrame): Promise<Value> {
+		const subject = this._mnode.asynchronous ? await this._mnode.evaluateAsync(frame) : this._mnode.evaluate(frame);
+		for (const [key, result] of this._subnodes) {
+			const value = key.asynchronous ? await key.evaluateAsync(frame) : key.evaluate(frame);
+			if (equals(subject, value)) {
+				return result.asynchronous ? result.evaluateAsync(frame) : result.evaluate(frame);
+			}
+		}
+		return this._enode.asynchronous ? this._enode.evaluateAsync(frame) : this._enode.evaluate(frame);
 	}
 
 	override toString(ident = 0): string {

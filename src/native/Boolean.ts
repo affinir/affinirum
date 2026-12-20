@@ -1,7 +1,7 @@
 import { Constant } from "../Constant.js";
 import { Type } from "../Type.js";
 
-const typeBooleanLogic = Type.functionType([[Type.Boolean, [Type.arrayType(Type.Boolean)], true]]);
+const typeBooleanLogic = Type.functionType([[Type.Boolean, [Type.arrayType(Type.Boolean)], { variadic: true }]]);
 
 export const funcOr = new Constant(
 	(...values: boolean[]) =>

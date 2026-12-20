@@ -57,10 +57,10 @@ describe("Access node test", () => {
 		expect(node.compile().evaluate(new CallFrame())).toBeUndefined();
 	});
 
-	it("infers the block result after reading a missing index from an array of never", () => {
+	it("infers the block result after reading a missing index from an array of never", async () => {
 		const expression = new Affinirum("val items=([]:[...never]); items[0]; false");
 		expect(expression.type.equals(Type.Boolean)).toBe(true);
-		expect(expression.evaluate()).toBe(false);
+		expect(await expression.evaluate()).toBe(false);
 	});
 
 	it("checks indexed reads against the expected result type", () => {

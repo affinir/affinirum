@@ -398,7 +398,7 @@ export const funcSplit = new Constant(
 export const funcReplaceWith = new Constant(
 	(value: string, replacement: string, ...search: string[]) =>
 		replaceWith(value, replacement, ...search),
-	Type.functionType([[Type.String, [Type.String, Type.String, Type.arrayType(Type.String)], true]]),
+	Type.functionType([[Type.String, [Type.String, Type.String, Type.arrayType(Type.String)], { variadic: true }]]),
 );
 
 const funcAlphanumeric = new Constant(
@@ -427,7 +427,7 @@ const funcRandomString = new Constant(
 		}
 		return str.slice(0, length);
 	},
-	Type.functionType([[Type.String, [Type.Integer]]], true),
+	Type.functionType([[Type.String, [Type.Integer]]], { volatile: true }),
 );
 
 const funcDecodeString = new Constant(

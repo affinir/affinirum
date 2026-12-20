@@ -35,6 +35,7 @@ export class LoopNode extends Node {
 		this._wnode = this._wnode?.compile(Type.Boolean);
 		this._unode = this._unode?.compile(Type.Boolean);
 		this._subnode = this._subnode.compile(this._wnode?.type.isNever ? Type.Any : type);
+		this._asynchronous = this._wnode?.asynchronous || this._unode?.asynchronous || this._subnode.asynchronous;
 		return super.compile(type);
 	}
 
@@ -58,6 +59,37 @@ export class LoopNode extends Node {
 			}
 			if (this._unode && this._unode.evaluate(frame)) {
 				break;
+			}
+		}
+		return result;
+	}
+
+	override async evaluateAsync(frame: CallFrame): Promise<Value> {
+		let result: Value = undefined;
+		while (true) {
+			frame.timer();
+			if (this._wnode) {
+				const condition = this._wnode.asynchronous ? await this._wnode.evaluateAsync(frame) : this._wnode.evaluate(frame);
+				if (!condition) {
+					break;
+				}
+			}
+			try {
+				result = this._subnode.asynchronous ? await this._subnode.evaluateAsync(frame) : this._subnode.evaluate(frame);
+			}
+			catch (e) {
+				if (!(e instanceof JumpNode)) {
+					throw e;
+				}
+				if (e.action === "exit") {
+					break;
+				}
+			}
+			if (this._unode) {
+				const condition = this._unode.asynchronous ? await this._unode.evaluateAsync(frame) : this._unode.evaluate(frame);
+				if (condition) {
+					break;
+				}
 			}
 		}
 		return result;

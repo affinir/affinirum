@@ -1,8 +1,12 @@
 import { IAtom } from "./Atom.js";
 import { Type } from "../Type.js";
-import { FunctionSignature } from "./FunctionSignature.js";
+import { FunctionSignature, type FunctionSignatureOptions } from "./FunctionSignature.js";
 
 export { FunctionSignature };
+
+export interface FunctionAtomOptions {
+	volatile?: boolean;
+}
 
 export class FunctionAtom implements IAtom {
 
@@ -10,8 +14,8 @@ export class FunctionAtom implements IAtom {
 	protected readonly _isVolatile: boolean;
 
 	constructor(
-		signatures: readonly [retType: Type, argTypes: readonly Type[], variadic?: boolean][],
-		volatile = false,
+		signatures: readonly [retType: Type, argTypes: readonly Type[], options?: FunctionSignatureOptions][],
+		options?: FunctionAtomOptions,
 	) {
 		if (!signatures.length) {
 			throw new Error("a function must have at least one signature");
@@ -24,15 +28,19 @@ export class FunctionAtom implements IAtom {
 			}
 		}
 		this._signatures = unique;
-		this._isVolatile = volatile;
-	}
-
-	get isVariadic() {
-		return this._signatures.every((signature) => signature.isVariadic);
+		this._isVolatile = options?.volatile ?? false;
 	}
 
 	get isVolatile() {
 		return this._isVolatile;
+	}
+
+	get isAsynchronous() {
+		return this._signatures.some((signature) => signature.isAsynchronous);
+	}
+
+	get isVariadic() {
+		return this._signatures.every((signature) => signature.isVariadic);
 	}
 
 	signatures(argc?: number) {
@@ -51,21 +59,22 @@ export class FunctionAtom implements IAtom {
 	}
 
 	firstArgOptional(): FunctionAtom {
-		const signatures = this._signatures.flatMap((signature): [Type, Type[], boolean][] => {
+		const signatures = this._signatures.flatMap((signature): [retType: Type, argTypes: readonly Type[], options?: FunctionSignatureOptions][] => {
 			const retType = signature.retType.toOptional();
 			const argTypes = [...signature.argTypes];
+			const options = { asynchronous: signature.isAsynchronous, variadic: signature.isVariadic };
 			if (signature.isVariadic && signature.arity === 1) {
 				return argTypes[0].arrayAtoms().map((array) => {
 					const itemType = array.valTypes()[0];
-					return [retType, [itemType.toOptional(), Type.arrayType(itemType)], true];
+					return [retType, [itemType.toOptional(), Type.arrayType(itemType)], options];
 				});
 			}
 			if (argTypes.length) {
 				argTypes[0] = argTypes[0].toOptional();
 			}
-			return [[retType, argTypes, signature.isVariadic]];
+			return [[retType, argTypes, options]];
 		});
-		return new FunctionAtom(signatures, this._isVolatile);
+		return new FunctionAtom(signatures, { volatile: this._isVolatile });
 	}
 
 	equals(atom: IAtom): boolean {
@@ -77,6 +86,7 @@ export class FunctionAtom implements IAtom {
 
 	accepts(atom: IAtom): boolean {
 		return atom instanceof FunctionAtom &&
+			(!atom.isAsynchronous || this.isAsynchronous) &&
 			this._signatures.every((signature) => atom._signatures.some((i) => signature.accept(i)));
 	}
 

@@ -118,7 +118,7 @@ export const formatLiteralInteger = (value: bigint) => {
 	return int64(value).toString();
 };
 
-const typeAggregator = Type.functionType([[Type.Integer, [Type.arrayType(Type.Integer)], true]]);
+const typeAggregator = Type.functionType([[Type.Integer, [Type.arrayType(Type.Integer)], { variadic: true }]]);
 
 const funcSum = new Constant(
 	(...values: bigint[]) =>
@@ -149,7 +149,7 @@ const funcMax = new Constant(
 const funcRandomInteger = new Constant(
 	(value: bigint) =>
 		value == null ? undefined : BigInt(Math.floor(Math.random() * Number(value))),
-	Type.functionType([[Type.Integer, [Type.Integer]]], true),
+	Type.functionType([[Type.Integer, [Type.Integer]]], { volatile: true }),
 );
 
 const funcDecodeInteger = new Constant(

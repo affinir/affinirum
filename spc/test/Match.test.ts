@@ -1,14 +1,14 @@
 import { Affinirum, Type } from "../../src/index.js";
 
 describe("Match expressions", () => {
-	it("selects the first or second arm and falls back when neither matches", () => {
+	it("selects the first or second arm and falls back when neither matches", async () => {
 		const expression = new Affinirum("match a when 2 then 5 when 8 then 10 else 111");
-		expect(expression.evaluate({ a: 2n })).toBe(5n);
-		expect(expression.evaluate({ a: 8n })).toBe(10n);
-		expect(expression.evaluate({ a: 0n })).toBe(111n);
+		expect(await expression.evaluate({ a: 2n })).toBe(5n);
+		expect(await expression.evaluate({ a: 8n })).toBe(10n);
+		expect(await expression.evaluate({ a: 0n })).toBe(111n);
 	});
 
-	it("evaluates the subject once and stops at the first matching key", () => {
+	it("evaluates the subject once and stops at the first matching key", async () => {
 		const expression = new Affinirum(`
 			var log = "";
 			val mark = func(tag:string, n:integer):integer { log += tag; n };
@@ -19,31 +19,31 @@ describe("Match expressions", () => {
 				else { mark("e", 0) };
 			[value, log]
 		`);
-		expect(expression.evaluate()).toEqual([7n, "saby"]);
+		expect(await expression.evaluate()).toEqual([7n, "saby"]);
 	});
 
-	it("uses Affinirum equality and returns null on a miss without an else arm", () => {
+	it("uses Affinirum equality and returns null on a miss without an else arm", async () => {
 		const expression = new Affinirum("match(value) when ['x': [2]] then { false }");
 		expect(expression.type.equals(Type.OptionalBoolean)).toBe(true);
-		expect(expression.evaluate({ value: { x: [2.0] } })).toBe(false);
-		expect(expression.evaluate({ value: { x: ["2"] } })).toBeUndefined();
+		expect(await expression.evaluate({ value: { x: [2.0] } })).toBe(false);
+		expect(await expression.evaluate({ value: { x: ["2"] } })).toBeUndefined();
 	});
 
-	it("evaluates the subject even with only an else block", () => {
+	it("evaluates the subject even with only an else block", async () => {
 		const empty = new Affinirum("match 1 else {}");
 		expect(empty.type.isNull).toBe(true);
-		expect(empty.evaluate()).toBeUndefined();
-		expect(new Affinirum("var calls=0; match (calls+=1) else { calls }").evaluate()).toBe(1n);
+		expect(await empty.evaluate()).toBeUndefined();
+		expect(await new Affinirum("var calls=0; match (calls+=1) else { calls }").evaluate()).toBe(1n);
 	});
 
-	it("selects the first true condition in a chain of match arms", () => {
+	it("selects the first true condition in a chain of match arms", async () => {
 		const expression = new Affinirum("match true when score >= 90 then 'A' when score >= 80 then 'B' else 'C'");
-		expect(expression.evaluate({ score: 95n })).toBe("A");
-		expect(expression.evaluate({ score: 80n })).toBe("B");
-		expect(expression.evaluate({ score: 79n })).toBe("C");
+		expect(await expression.evaluate({ score: 95n })).toBe("A");
+		expect(await expression.evaluate({ score: 80n })).toBe("B");
+		expect(await expression.evaluate({ score: 79n })).toBe("C");
 	});
 
-	it("parses nested match expressions with computed keys", () => {
+	it("parses nested match expressions with computed keys", async () => {
 		const expression = new Affinirum(`
 			val base = 3;
 			(match status
@@ -52,8 +52,8 @@ describe("Match expressions", () => {
 				}
 				else base) + 1
 		`, { variables: { status: Type.Integer }, strict: true });
-		expect(expression.evaluate({ status: 6n })).toBe(10n);
-		expect(expression.evaluate({ status: 0n })).toBe(4n);
+		expect(await expression.evaluate({ status: 6n })).toBe(10n);
+		expect(await expression.evaluate({ status: 0n })).toBe(4n);
 	});
 
 	it("propagates expected types to arms and accounts for the implicit null", () => {
@@ -64,7 +64,7 @@ describe("Match expressions", () => {
 		expect(() => new Affinirum("match(x) when 1 then { 2 }", config)).toThrow(/type null mismatch/);
 	});
 
-	it("allows a selected arm to return from its enclosing function", () => {
+	it("allows a selected arm to return from its enclosing function", async () => {
 		const expression = new Affinirum(`
 			val adjust = func(n:integer):integer {
 				match(n) when 0 then { -> 10 };
@@ -72,7 +72,7 @@ describe("Match expressions", () => {
 			};
 			[adjust(0), adjust(2)]
 		`);
-		expect(expression.evaluate()).toEqual([10n, 3n]);
+		expect(await expression.evaluate()).toEqual([10n, 3n]);
 	});
 
 	it.each([

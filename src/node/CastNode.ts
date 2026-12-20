@@ -31,11 +31,20 @@ export class CastNode extends Node {
 		if (!this._subnode.type.intersects(this._type)) {
 			this.throwError(`cannot cast type ${this._subnode.type} to type ${this._type}`);
 		}
+		this._asynchronous = this._subnode.asynchronous;
 		return super.compile(type);
 	}
 
 	override evaluate(frame: CallFrame): Value {
 		const value = this._subnode.evaluate(frame);
+		if (!this._type.acceptsValue(value)) {
+			this.throwError(`cannot cast value of type ${Type.of(value)} to type ${this._type}`);
+		}
+		return value;
+	}
+
+	override async evaluateAsync(frame: CallFrame): Promise<Value> {
+		const value = this._subnode.asynchronous ? await this._subnode.evaluateAsync(frame) : this._subnode.evaluate(frame);
 		if (!this._type.acceptsValue(value)) {
 			this.throwError(`cannot cast value of type ${Type.of(value)} to type ${this._type}`);
 		}

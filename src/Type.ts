@@ -2,7 +2,10 @@ import { Value } from "./Value.js";
 import { PrimitiveAtom, Primitive } from "./atom/PrimitiveAtom.js";
 import { ArrayAtom } from "./atom/ArrayAtom.js";
 import { ObjectAtom } from "./atom/ObjectAtom.js";
-import { FunctionAtom } from "./atom/FunctionAtom.js";
+import { FunctionAtom, type FunctionAtomOptions } from "./atom/FunctionAtom.js";
+import type { FunctionSignatureOptions } from "./atom/FunctionSignature.js";
+
+export type { FunctionAtomOptions, FunctionSignatureOptions };
 
 type Atom = PrimitiveAtom | ArrayAtom | ObjectAtom | FunctionAtom;
 
@@ -86,6 +89,10 @@ export class Type {
 		return Boolean(this._atoms?.every((a) => a instanceof FunctionAtom && a.isVariadic));
 	}
 
+	get isAsynchronousFunction() {
+		return Boolean(this._atoms?.some((a) => a instanceof FunctionAtom && a.isAsynchronous));
+	}
+
 	get isVolatileFunction() {
 		return Boolean(this._atoms?.some((a) => a instanceof FunctionAtom && a.isVolatile));
 	}
@@ -136,6 +143,9 @@ export class Type {
 		}
 		const valueAtom = Type.of(value)._atoms?.[0];
 		return Boolean(valueAtom && this._atoms?.some((atom) => {
+			if (atom instanceof FunctionAtom) {
+				return valueAtom instanceof FunctionAtom;
+			}
 			const matches = atom instanceof ArrayAtom
 				? valueAtom instanceof ArrayAtom
 				: atom instanceof ObjectAtom
@@ -261,13 +271,15 @@ export class Type {
 
 	functionAtoms(): FunctionAtom[] {
 		if (this.isAny || this.isNever) {
-			return Type.Function._atoms as FunctionAtom[];
+			return Type.SynchronousFunction._atoms as FunctionAtom[];
 		}
 		return this._atoms?.filter((a): a is FunctionAtom => a instanceof FunctionAtom) ?? [];
 	}
 
-	functionSignatures(): [retType: Type, argTypes: readonly Type[], variadic?: boolean][] {
-		return this.functionAtoms().flatMap((i) => i.signatures()).map((i) => [i.retType, i.argTypes, i.isVariadic]);
+	functionSignatures(): [retType: Type, argTypes: readonly Type[], options?: FunctionSignatureOptions][] {
+		return this.functionAtoms().flatMap((i) => i.signatures()).map((i) =>
+			[i.retType, i.argTypes, { asynchronous: i.isAsynchronous, variadic: i.isVariadic }]
+		);
 	}
 
 	optionalFirstParameter(): Type {
@@ -366,8 +378,13 @@ export class Type {
 		return new Type([new ObjectAtom(types)]);
 	}
 
-	static functionType(signatures: [retType: Type, argTypes: readonly Type[], variadic?: boolean][] = [[Type.Any, [], true]], volatile?: boolean) {
-		return new Type([new FunctionAtom(signatures, volatile)]);
+	static functionType(
+		signatures: readonly [retType: Type, argTypes: readonly Type[], options?: FunctionSignatureOptions][] = [
+			[Type.Any, [], { variadic: true, asynchronous: true }],
+		],
+		options?: FunctionAtomOptions,
+	) {
+		return new Type([new FunctionAtom(signatures, options)]);
 	}
 
 	static readonly Never = new Type();
@@ -389,7 +406,9 @@ export class Type {
 	static readonly OptionalArray = Type.union(Type.Null, Type.Array);
 	static readonly Object = Type.objectType();
 	static readonly OptionalObject = Type.union(Type.Null, Type.Object);
-	static readonly Function = Type.functionType();
+	static readonly SynchronousFunction = Type.functionType([[Type.Any, [], { variadic: true }]]);
+	static readonly AsynchronousFunction = Type.functionType();
+	static readonly Function = Type.AsynchronousFunction;
 	static readonly OptionalFunction = Type.union(Type.Null, Type.Function);
 	static readonly Reference = Type.union(Type.Array, Type.Object, Type.Function);
 	static readonly OptionalReference = Type.union(Type.Null, Type.Array, Type.Object, Type.Function);

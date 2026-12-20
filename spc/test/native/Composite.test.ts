@@ -196,11 +196,11 @@ describe("Composite function test", () => {
 		expect(expression.type.equals(Type.OptionalBoolean)).toBe(true);
 	});
 
-	it("checks for a key named after a built-in method with optional presence", () => {
+	it("checks for a key named after a built-in method with optional presence", async () => {
 		const [[methodName]] = functions;
 		const expression = new Affinirum(`v?.?${methodName}`, { variables: { v: Type.OptionalObject } });
-		expect(expression.evaluate({ v: { [methodName]: undefined } })).toBe(true);
-		expect(expression.evaluate({ v: undefined })).toBeUndefined();
+		expect(await expression.evaluate({ v: { [methodName]: undefined } })).toBe(true);
+		expect(await expression.evaluate({ v: undefined })).toBeUndefined();
 	});
 
 	it("rejects a missing property used as an operand of addition", () => {

@@ -35,7 +35,13 @@ export class VariableNode extends AssignableNode {
 		if (this._variable instanceof InputVariable && !this._variable.declared) {
 			this._type = this._variable.type;
 			if (!type.isAny && !type.isNull && !type.isNever) {
-				this._type = type === Type.Function ? this._type.reduce(type) ?? type : type;
+				if (type === Type.Function) {
+					// Infer a synchronous input unless an earlier use supplied a callable type.
+					this._type = this._type.isAny ? Type.SynchronousFunction : this._type.reduce(type) ?? Type.SynchronousFunction;
+				}
+				else {
+					this._type = type;
+				}
 				this._variable.declare(this._type);
 			}
 		}
