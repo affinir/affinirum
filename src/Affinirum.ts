@@ -152,7 +152,7 @@ export class Affinirum {
 					throw this._root.throwError(`unexpected ${e.level} return`);
 				}
 			}
-			throw e;
+			throw e as Error;
 		}
 		finally {
 			frame.clearTimer();

@@ -3,6 +3,7 @@ import { Type } from "../Type.js";
 export interface FunctionSignatureOptions {
 	asynchronous?: boolean;
 	variadic?: boolean;
+	volatile?: boolean;
 }
 
 export class FunctionSignature {
@@ -10,8 +11,9 @@ export class FunctionSignature {
 	protected readonly _retType: Type;
 	protected readonly _argTypes: readonly Type[];
 	protected readonly _minArity: number;
-	protected readonly _isVariadic: boolean;
 	protected readonly _isAsynchronous: boolean;
+	protected readonly _isVariadic: boolean;
+	protected readonly _isVolatile: boolean;
 
 	constructor(
 		retType: Type,
@@ -20,8 +22,9 @@ export class FunctionSignature {
 	) {
 		this._retType = retType;
 		this._argTypes = [...argTypes];
-		this._isVariadic = options?.variadic ?? false;
 		this._isAsynchronous = options?.asynchronous ?? false;
+		this._isVariadic = options?.variadic ?? false;
+		this._isVolatile = options?.volatile ?? false;
 		let minArity = this._isVariadic ? Math.max(0, this._argTypes.length - 1) : this._argTypes.length;
 		while (minArity > 0 && this._argTypes[minArity - 1].isOptional) {
 			--minArity;
@@ -60,6 +63,10 @@ export class FunctionSignature {
 		return this._isVariadic;
 	}
 
+	get isVolatile() {
+		return this._isVolatile;
+	}
+
 	get isGeneric(): boolean {
 		return this._isVariadic && this._argTypes.length === 0;
 	}
@@ -95,6 +102,7 @@ export class FunctionSignature {
 	equate(signature: FunctionSignature): boolean {
 		return this._isAsynchronous === signature._isAsynchronous &&
 			this._isVariadic === signature._isVariadic &&
+			this._isVolatile === signature._isVolatile &&
 			this._argTypes.length === signature._argTypes.length &&
 			this._retType.equals(signature._retType) &&
 			this._argTypes.every((type, index) => type.equals(signature._argTypes[index]));

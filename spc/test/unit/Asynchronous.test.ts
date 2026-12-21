@@ -65,7 +65,7 @@ describe("Affinirum.asynchronous", () => {
 		const array = new ArrayNode(span, [call]).compile();
 		expect(call.asynchronous).toBe(true);
 		expect(array.asynchronous).toBe(true);
-		fn.type = Type.functionType([[Type.Integer, []]], { volatile: true });
+		fn.type = Type.functionType([[Type.Integer, [], { volatile: true }]]);
 		expect(call.asynchronous).toBe(true);
 		call.compile();
 		expect(call.asynchronous).toBe(false);

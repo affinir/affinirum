@@ -148,7 +148,7 @@ const funcTruncate = new Constant(
 const funcRandomFloat = new Constant(
 	(value: number | bigint) =>
 		value == null ? undefined : Math.random() * Number(value),
-	Type.functionType([[Type.Float, [Type.Number]]], { volatile: true }),
+	Type.functionType([[Type.Float, [Type.Number], { volatile: true }]]),
 );
 
 const funcDecodeFloat = new Constant(

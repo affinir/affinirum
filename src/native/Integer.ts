@@ -149,7 +149,7 @@ const funcMax = new Constant(
 const funcRandomInteger = new Constant(
 	(value: bigint) =>
 		value == null ? undefined : BigInt(Math.floor(Math.random() * Number(value))),
-	Type.functionType([[Type.Integer, [Type.Integer]]], { volatile: true }),
+	Type.functionType([[Type.Integer, [Type.Integer], { volatile: true }]]),
 );
 
 const funcDecodeInteger = new Constant(

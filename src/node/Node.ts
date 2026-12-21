@@ -24,8 +24,8 @@ export abstract class Node extends ParserSpan {
 
 	abstract evaluate(frame: CallFrame): Value;
 
-	evaluateAsync(frame: CallFrame): Promise<Value> {
-		return Promise.resolve(this.evaluate(frame));
+	evaluateAsync(_: CallFrame): Promise<Value> {
+		throw new Error("asynchronous evaluation not available");
 	}
 
 	satisfies(type: Type): boolean {

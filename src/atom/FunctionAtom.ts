@@ -2,20 +2,14 @@ import { IAtom } from "./Atom.js";
 import { Type } from "../Type.js";
 import { FunctionSignature, type FunctionSignatureOptions } from "./FunctionSignature.js";
 
-export { FunctionSignature };
-
-export interface FunctionAtomOptions {
-	volatile?: boolean;
-}
+export { FunctionSignature, type FunctionSignatureOptions };
 
 export class FunctionAtom implements IAtom {
 
 	protected readonly _signatures: readonly FunctionSignature[];
-	protected readonly _isVolatile: boolean;
 
 	constructor(
 		signatures: readonly [retType: Type, argTypes: readonly Type[], options?: FunctionSignatureOptions][],
-		options?: FunctionAtomOptions,
 	) {
 		if (!signatures.length) {
 			throw new Error("a function must have at least one signature");
@@ -28,11 +22,6 @@ export class FunctionAtom implements IAtom {
 			}
 		}
 		this._signatures = unique;
-		this._isVolatile = options?.volatile ?? false;
-	}
-
-	get isVolatile() {
-		return this._isVolatile;
 	}
 
 	get isAsynchronous() {
@@ -41,6 +30,10 @@ export class FunctionAtom implements IAtom {
 
 	get isVariadic() {
 		return this._signatures.every((signature) => signature.isVariadic);
+	}
+
+	get isVolatile() {
+		return this._signatures.some((signature) => signature.isVolatile);
 	}
 
 	signatures(argc?: number) {
@@ -62,7 +55,7 @@ export class FunctionAtom implements IAtom {
 		const signatures = this._signatures.flatMap((signature): [retType: Type, argTypes: readonly Type[], options?: FunctionSignatureOptions][] => {
 			const retType = signature.retType.toOptional();
 			const argTypes = [...signature.argTypes];
-			const options = { asynchronous: signature.isAsynchronous, variadic: signature.isVariadic };
+			const options = { asynchronous: signature.isAsynchronous, variadic: signature.isVariadic, volatile: signature.isVolatile };
 			if (signature.isVariadic && signature.arity === 1) {
 				return argTypes[0].arrayAtoms().map((array) => {
 					const itemType = array.valTypes()[0];
@@ -74,12 +67,11 @@ export class FunctionAtom implements IAtom {
 			}
 			return [[retType, argTypes, options]];
 		});
-		return new FunctionAtom(signatures, { volatile: this._isVolatile });
+		return new FunctionAtom(signatures);
 	}
 
 	equals(atom: IAtom): boolean {
 		return atom instanceof FunctionAtom &&
-			this._isVolatile === atom._isVolatile &&
 			this._signatures.length === atom._signatures.length &&
 			this._signatures.every((signature) => atom._signatures.some((i) => signature.equate(i)));
 	}

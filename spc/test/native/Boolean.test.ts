@@ -112,7 +112,7 @@ describe("Boolean function test", () => {
 	])("evaluates the RHS only when needed for %s with initial value %s", async (operator, initial, expected, expectedCalls) => {
 		let calls = 0;
 		const expression = new Affinirum(`var value=${initial};[value${operator}produce(),value]`, {
-			variables: { produce: Type.functionType([[Type.Boolean, []]], { volatile: true }) },
+			variables: { produce: Type.functionType([[Type.Boolean, [], { volatile: true }]]) },
 		});
 		expect(await expression.evaluate({
 			produce: () => {
@@ -140,7 +140,7 @@ describe("Boolean function test", () => {
 		["Boolean.Or(false,true,check())", true],
 	])("short-circuits after a later decisive argument in %s", async (source, expected) => {
 		const expression = new Affinirum(source, {
-			variables: { check: Type.functionType([[Type.Boolean, []]], { volatile: true }) },
+			variables: { check: Type.functionType([[Type.Boolean, [], { volatile: true }]]) },
 		});
 		expect(await expression.evaluate({ check: () => { throw new Error("unexpected RHS evaluation"); } })).toBe(expected);
 	});

@@ -80,10 +80,24 @@ describe("Constant folding test", () => {
 		expect(new CallNode(span, callee, []).compile()).toBeInstanceOf(CallNode);
 	});
 
+	it("skips constant folding when a different overload is volatile", () => {
+		let calls = 0;
+		const type = Type.functionType([
+			[Type.Integer, []],
+			[Type.Integer, [Type.Integer], { volatile: true }],
+		]);
+		const callee = new ConstantNode(span, new Constant(() => BigInt(++calls), type));
+		const node = new CallNode(span, callee, []).compile();
+		const frame = new CallFrame();
+		expect(calls).toBe(0);
+		expect(node.evaluate(frame)).toBe(1n);
+		expect(node.evaluate(frame)).toBe(2n);
+	});
+
 	it("does not fold arrays containing volatile calls", () => {
 		let calls = 0;
 		const next = new ConstantNode(span, new Constant(() => BigInt(++calls),
-			Type.functionType([[Type.Integer, []]], { volatile: true })));
+			Type.functionType([[Type.Integer, [], { volatile: true }]])));
 		const sum = new ConstantNode(span, new Constant((items: bigint[]) => items[0],
 			Type.functionType([[Type.Integer, [Type.arrayType(Type.Integer)]]])));
 		const arrayNode = new ArrayNode(span, [new CallNode(span, next, [])]);

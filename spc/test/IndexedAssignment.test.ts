@@ -132,7 +132,7 @@ describe("Indexed assignment test", () => {
 			variables: {
 				items: Type.functionType([[Type.Array, []]]),
 				index: Type.functionType([[Type.Integer, []]]),
-				rhs: Type.functionType([[Type.Boolean, []]], { volatile: true }),
+				rhs: Type.functionType([[Type.Boolean, [], { volatile: true }]]),
 			},
 		});
 		expect(await expression.evaluate({
@@ -161,7 +161,7 @@ describe("Indexed assignment test", () => {
 		const expression = new Affinirum(`getRecord().enabled${operator}fail()`, {
 			variables: {
 				getRecord: Type.functionType([[Type.Object, []]]),
-				fail: Type.functionType([[Type.Boolean, []]], { volatile: true }),
+				fail: Type.functionType([[Type.Boolean, [], { volatile: true }]]),
 			},
 		});
 		expect(await expression.evaluate({

@@ -28,13 +28,15 @@ describe("Type equality test", () => {
 	it("distinguishes asynchronous and volatile functions with the same parameters and return type", () => {
 		const sync = Type.functionType([[Type.Integer, []]]);
 		const asynchronous = Type.functionType([[Type.Integer, [], { asynchronous: true }]]);
-		const volatile = Type.functionType([[Type.Integer, []]], { volatile: true });
+		const volatile = Type.functionType([[Type.Integer, [], { volatile: true }]]);
 		const union = Type.union(sync, asynchronous, volatile);
 
 		expect(sync.isAsynchronousFunction).toBe(false);
 		expect(sync.isVolatileFunction).toBe(false);
 		expect(asynchronous.isVolatileFunction).toBe(false);
 		expect(volatile.isAsynchronousFunction).toBe(false);
+		expect(volatile.accepts(sync)).toBe(true);
+		expect(sync.accepts(volatile)).toBe(true);
 		expect(union.functionAtoms()).toHaveLength(3);
 		expect(union.isAsynchronousFunction).toBe(true);
 		expect(union.isVolatileFunction).toBe(true);
@@ -51,20 +53,32 @@ describe("Type equality test", () => {
 		expect(type.isAsynchronousFunction).toBe(true);
 	});
 
-	it("preserves function and signature options for optional calls", () => {
+	it("keeps signatures that differ only in volatility when removing duplicates", () => {
+		const type = Type.functionType([
+			[Type.Integer, []],
+			[Type.Integer, [], { volatile: true }],
+			[Type.Integer, [], { volatile: true }],
+		]);
+
+		expect(type.functionSignatures().map(([, , options]) => options?.volatile)).toEqual([false, true]);
+		expect(type.isVolatileFunction).toBe(true);
+		expect(Type.functionType(type.functionSignatures()).equals(type)).toBe(true);
+	});
+
+	it("preserves each signature's options for optional calls", () => {
 		const type = Type.functionType([
 			[Type.Integer, [Type.Integer]],
-			[Type.String, [Type.arrayType(Type.String)], { asynchronous: true, variadic: true }],
-		], { volatile: true });
+			[Type.String, [Type.arrayType(Type.String)], { asynchronous: true, variadic: true, volatile: true }],
+		]);
 		const optional = type.optionalFirstParameter();
 
 		expect(optional.isAsynchronousFunction).toBe(true);
 		expect(optional.isVolatileFunction).toBe(true);
 		expect(optional.functionSignatures().map(([, , options]) => options)).toEqual([
-			{ asynchronous: false, variadic: false },
-			{ asynchronous: true, variadic: true },
+			{ asynchronous: false, variadic: false, volatile: false },
+			{ asynchronous: true, variadic: true, volatile: true },
 		]);
-		expect(Type.functionType(type.functionSignatures(), { volatile: true }).equals(type)).toBe(true);
+		expect(Type.functionType(type.functionSignatures()).equals(type)).toBe(true);
 	});
 
 	it("compares union members independently of order", () => {

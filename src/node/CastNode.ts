@@ -25,11 +25,14 @@ export class CastNode extends Node {
 
 	override compile(type = Type.Any): Node {
 		this._subnode = this._subnode.compile(Type.Any);
-		if (this._subnode.type.isNever) {
+		const source = this._subnode.type;
+		if (source.isNever) {
 			this._subnode.throwError("cast operand must produce a value");
 		}
-		if (!this._subnode.type.intersects(this._type)) {
-			this.throwError(`cannot cast type ${this._subnode.type} to type ${this._type}`);
+		if (!source.intersects(this._type) ||
+			source.isAsynchronousFunction && !this._type.isAny &&
+			!this._type.isAsynchronousFunction && this._type.intersects(Type.Function)) {
+			this.throwError(`cannot cast type ${source} to type ${this._type}`);
 		}
 		this._asynchronous = this._subnode.asynchronous;
 		return super.compile(type);

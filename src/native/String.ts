@@ -427,7 +427,7 @@ const funcRandomString = new Constant(
 		}
 		return str.slice(0, length);
 	},
-	Type.functionType([[Type.String, [Type.Integer]]], { volatile: true }),
+	Type.functionType([[Type.String, [Type.Integer], { volatile: true }]]),
 );
 
 const funcDecodeString = new Constant(

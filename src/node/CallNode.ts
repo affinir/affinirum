@@ -15,7 +15,6 @@ export class CallNode extends InvocationNode {
 	protected _subnodes: Node[];
 	protected readonly _optional: boolean;
 	protected _type: Type;
-	protected _asynchronousCall = false;
 
 	constructor(
 		span: ParserSpan,
@@ -45,8 +44,7 @@ export class CallNode extends InvocationNode {
 		const functionType = this._fnode.type;
 		this._type = this.compileArguments(this._optional ? functionType.optionalFirstParameter() : functionType, this._subnodes);
 		this._subnodes.find((arg) => arg.type.isNever)?.throwError("call argument must be a value");
-		this._asynchronousCall = functionType.isAsynchronousFunction;
-		this._asynchronous = this._fnode.asynchronous || this._asynchronousCall || this._subnodes.some((node) => node.asynchronous);
+		this._asynchronous = this._fnode.asynchronous || functionType.isAsynchronousFunction || this._subnodes.some((node) => node.asynchronous);
 		super.compile(type);
 		if (this._fnode.constant && !this._asynchronous && !functionType.isVolatileFunction &&
 			this._subnodes.every((node) => node.constant) && !this.type.intersects(Type.Reference)) {
@@ -78,7 +76,6 @@ export class CallNode extends InvocationNode {
 		}
 		const result = func(...args);
 		if (result instanceof Promise) {
-			// The synchronous caller cannot observe a later rejection.
 			void result.catch(() => undefined);
 			this.throwError("synchronous function returned a promise");
 		}
@@ -108,7 +105,7 @@ export class CallNode extends InvocationNode {
 			args.push(arg);
 		}
 		const result = func(...args);
-		if (this._asynchronousCall) {
+		if (this._fnode.type.isAsynchronousFunction) {
 			return frame.define(await result, this.type);
 		}
 		if (result instanceof Promise) {

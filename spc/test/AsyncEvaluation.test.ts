@@ -22,6 +22,57 @@ describe("Asynchronous evaluation", () => {
 	});
 
 	it.each([
+		"['then':trap, 'n':1]",
+		"=>['then':trap, 'n':1]",
+		"read(); ['then':trap, 'n':1]",
+		"['then':trap, 'n':read()]",
+		"if read()==1 then ['then':trap, 'n':1] else null",
+		"match read() when 1 then ['then':trap, 'n':1] else null",
+		"proc() { ['then':trap, 'n':1] }()",
+		"proc() { ->['then':trap, 'n':read()] }()",
+		"=>['then':trap, 'n':read()]",
+	])("uses JavaScript promise resolution for callable then in %s", async (script) => {
+		const expression = new Affinirum(script, { variables: { ...variables, trap: Type.SynchronousFunction } });
+		const trap = (resolve: (value: bigint) => void) => {
+			resolve(7n);
+			return undefined;
+		};
+		await expect(expression.evaluate({ trap, read: () => Promise.resolve(1n) })).resolves.toBe(7n);
+	});
+
+	it("propagates an error from then on an asynchronous intermediate result", async () => {
+		const expression = new Affinirum("['then':trap, 'n':read()]['n']", {
+			variables: { ...variables, trap: Type.SynchronousFunction },
+		});
+		const error = new Error("then failed");
+		const trap = () => { throw error; };
+		await expect(expression.evaluate({ trap, read: () => Promise.resolve(5n) })).rejects.toBe(error);
+	});
+
+	it("does not await objects inside a synchronous subtree", async () => {
+		const expression = new Affinirum("read(); ['then':trap, 'n':1]['n']", {
+			variables: { ...variables, trap: Type.SynchronousFunction },
+		});
+		const trap = () => { throw new Error("unexpected call to then"); };
+		await expect(expression.evaluate({ trap, read: () => Promise.resolve(5n) })).resolves.toBe(1n);
+	});
+
+	it("preserves host data with non-callable then and value properties", async () => {
+		const expression = new Affinirum("get()", { variables: { get: Type.AsynchronousFunction } });
+		const data = { then: 1n, value: 7n };
+		expect(await expression.evaluate({ get: () => data })).toBe(data);
+		expect(await expression.evaluate({ get: () => Promise.resolve(data) })).toBe(data);
+	});
+
+	it("passes a procedure between evaluations without changing its result", async () => {
+		const run = await new Affinirum("proc() { ['value':read()] }", { variables }).evaluate({
+			read: () => Promise.resolve(7n),
+		});
+		const expression = new Affinirum("run()", { variables: { run: Type.AsynchronousFunction } });
+		await expect(expression.evaluate({ run })).resolves.toEqual({ value: 7n });
+	});
+
+	it.each([
 		"var n=0; while n<3 loop { n+=step() }; n+read()",
 		"if flag then step()+step()+step() else read()",
 		"match flag when true then step()+step()+step() else read()",

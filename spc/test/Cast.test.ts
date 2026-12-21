@@ -47,6 +47,35 @@ describe("Cast test", () => {
 	});
 
 	it.each([
+		"val p=proc(x:integer):boolean { false }; [1,2].Filter((p:f:{}))",
+		"val p=proc():integer { 1 }; (p:f():{integer})",
+		"val p=proc() { 1 }; (p:f:{}?)",
+		"val p=proc() { 1 }; (p:f:{}|integer)",
+		"val p=if flag then proc() { 1 } else func() { 2 }; (p:f:{})",
+	])("rejects a cast that hides a procedure in %s", (script) => {
+		expect(() => new Affinirum(script)).toThrow(/cannot cast type/);
+	});
+
+	it.each(["p:{}", "p:{}|f:{}"])("allows a synchronous function to be cast to %s", async (target) => {
+		const expression = new Affinirum(`val f=func() { 1 }; (f:${target})()`);
+		expect(expression.asynchronous).toBe(true);
+		expect(await expression.evaluate()).toBe(1n);
+	});
+
+	it("allows a procedure to be cast to any", () => {
+		const expression = new Affinirum("val p=proc() { 1 }; (p:any)");
+		expect(expression.type.isAny).toBe(true);
+	});
+
+	it("allows narrowing a union containing a procedure to an integer", async () => {
+		const expression = new Affinirum("(value:integer)", {
+			variables: { value: Type.union(Type.AsynchronousFunction, Type.Integer) },
+		});
+		expect(await expression.evaluate({ value: 1n })).toBe(1n);
+		await expect(expression.evaluate({ value: () => Promise.resolve(1n) })).rejects.toThrow(/cannot cast value/);
+	});
+
+	it.each([
 		"(=>1:integer)",
 		"val f=func() { (->1:integer)};f()",
 		"while true loop {(exit:integer)}",

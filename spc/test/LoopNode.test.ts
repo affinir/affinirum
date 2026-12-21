@@ -113,8 +113,8 @@ describe("Until loops", () => {
 		let iterations = 0;
 		const expression = new Affinirum("loop body() until done()", {
 			variables: {
-				body: Type.functionType([[Type.Integer, []]], { volatile: true }),
-				done: Type.functionType([[Type.Boolean, []]], { volatile: true }),
+				body: Type.functionType([[Type.Integer, [], { volatile: true }]]),
+				done: Type.functionType([[Type.Boolean, [], { volatile: true }]]),
 			},
 		});
 		const result = await expression.evaluate({
@@ -137,8 +137,8 @@ describe("Until loops", () => {
 	it("skips both the body and postcondition when the while condition is false", async () => {
 		const expression = new Affinirum("while false loop {body()} until done()", {
 			variables: {
-				body: Type.functionType([[Type.Integer, []]], { volatile: true }),
-				done: Type.functionType([[Type.Boolean, []]], { volatile: true }),
+				body: Type.functionType([[Type.Integer, [], { volatile: true }]]),
+				done: Type.functionType([[Type.Boolean, [], { volatile: true }]]),
 			},
 		});
 		expect(await expression.evaluate({

@@ -65,7 +65,7 @@ new Affinirum("1 + 2").evaluate().then(console.log); // 3n
 ```
 
 The examples under **Language basics** contain Affinirum source. Pass them as strings to `new Affinirum(script)`.
-For scripts without external inputs, use `await expression.evaluate()`.
+For scripts without external inputs, use `const result = await expression.evaluate()`.
 
 ## Language basics
 
@@ -565,18 +565,30 @@ Assignment can also appear inside another expression: `a + b = 3` means `a + (b 
 An input variable is a name that resolves to neither a scope variable nor a built-in. The host supplies its value, and the
 script can only read the binding.
 
-`evaluate()` always returns a `Promise<Value>`. Use `await expression.evaluate(inputs)` to get the result.
+`evaluate()` always returns a `Promise<Value>`. Use `const result = await expression.evaluate(inputs)` to get the result.
 When `expression.asynchronous` is `false`, the script runs synchronously before `evaluate()` returns its promise.
 The compiler records which parts of the script may make asynchronous calls. Even in a script that calls a
 procedure, synchronous parts run directly. For example, a loop that only performs arithmetic runs synchronously
 even if the next statement calls a procedure. Arguments are evaluated from left to right, and unused operands
 and branches are skipped.
 
+**Callable `then` properties.** JavaScript treats an object with a callable `then` property as a promise-like value.
+This applies to the final result of `evaluate()` even for synchronous scripts, and to intermediate results of
+asynchronous expressions and procedures. JavaScript calls `then` with resolve and reject callbacks. The call can
+replace the result, reject evaluation, or leave it pending if neither callback runs. Avoid using `then` as a method
+name on these objects. A non-callable property such as `['then': 123]` is safe.
+
 Set `config.timeout` to a positive number of milliseconds to give each evaluation a default deadline. The default is `0`,
 which disables the deadline. A positive `timeout` passed to `evaluate()` overrides the configured value for that call.
 Omitting the override or passing zero or a negative value uses the configured default. The evaluator checks the deadline
 before each loop condition and when entering a script function or procedure. Time spent waiting for a host promise
 counts toward the deadline. The evaluator cannot interrupt a pending host operation.
+
+**Returned functions and procedures.** You can evaluate the same compiled expression concurrently.
+JavaScript can call a returned script function or procedure directly. Passing it into another evaluation is
+unsupported, even inside an array or object. It retains its original scope, so the new evaluation's timeout
+does not apply to its body. A global return (`=>`) can also end the calling script early. Use `->` for early
+returns from functions and procedures that JavaScript calls directly.
 
 - A type supplied in `config.variables` stays fixed in either mode.
 - Strict mode requires a configured type for every referenced input.
@@ -627,8 +639,9 @@ the script sees the same copy through both.
 ### Host functions
 
 Declare a function's type in `variables`, then supply its JavaScript implementation on evaluation.
-`Type.functionType(signatures, options?)` takes an array of signatures. Each signature starts with the return type
-and an array of parameter types. The optional third entry sets `asynchronous` and `variadic` for that signature.
+`Type.functionType(signatures)` takes an array of signatures. Each signature starts with the return type
+and an array of parameter types. The optional third entry is a `FunctionSignatureOptions` object with
+`asynchronous`, `variadic` and `volatile` flags. For explicit signatures, all three default to `false`.
 
 ```ts
 import { Affinirum, Type } from "affinirum";
@@ -688,17 +701,20 @@ const identityType = Type.functionType([
 
 The equivalent script type is `f(integer):{integer}&f(string):{string}`.
 
-Set `asynchronous: true` on any signature to mark all calls to the function as asynchronous. For a function whose
-result can change between calls, pass `{ volatile: true }` as the second argument to `Type.functionType`.
+Set `asynchronous: true` on any signature to mark all calls to the function as asynchronous.
+Set `volatile: true` when a call can produce different results for the same arguments.
+If any signature is volatile, the compiler skips constant folding for every overload of that function.
+Asynchronous functions also skip constant folding.
 
 ```ts
 const lookupType = Type.functionType([
-    [Type.Float, [Type.Integer], { asynchronous: true }],
+    [Type.Float, [Type.Integer], { asynchronous: true, volatile: true }],
     [Type.Float, [Type.String]],
-], { volatile: true });
+]);
 ```
 
-For explicit signatures all three options default to `false`. The compiler skips constant folding for asynchronous or volatile functions.
+Here both overloads are called asynchronously and treated as volatile. Volatility does not affect which
+arguments or callbacks the compiler accepts.
 
 Use `Type.SynchronousFunction` for `f:{}` and `Type.AsynchronousFunction` for `p:{}`.
 `Type.Function` is an alias for `Type.AsynchronousFunction`. Calling `Type.functionType()` without signatures
