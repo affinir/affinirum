@@ -6,10 +6,10 @@ buffers, strings, arrays, and objects. The host application supplies input value
 
 Affinirum runs in browsers and Node.js with an ES2022 runtime. The package provides ESM, CommonJS, and TypeScript declarations.
 
-- Parse once and evaluate repeatedly with different inputs.
-- Infer types and fold constant expressions during compilation.
-- Use reassignable `var` bindings and indexed array and object updates.
-- Define typed functions, callbacks, and variadic parameters.
+- Parses once and evaluates repeatedly with different inputs.
+- Infers types and folds constant expressions during compilation.
+- Allows declarations of fixed and reassignable variables, and indexed array or object updates.
+- Provides typed synchronous and asynchronous functions, callbacks, and supports variadic parameters.
 
 ## Contents
 
@@ -27,6 +27,7 @@ Affinirum runs in browsers and Node.js with an ES2022 runtime. The package provi
     - [Array, object, and variadic types](#array-object-and-variadic-types)
   - [Operators and precedence](#operators-and-precedence)
 - [Embedding API](#embedding-api)
+  - [Timeouts](#timeouts)
   - [Typed inputs and strict mode](#typed-inputs-and-strict-mode)
   - [Host functions](#host-functions)
   - [JavaScript value mapping](#javascript-value-mapping)
@@ -34,7 +35,7 @@ Affinirum runs in browsers and Node.js with an ES2022 runtime. The package provi
   - [Affinirum Notation](#affinirum-notation)
 - [Standard library](#standard-library)
   - [Global functions](#global-functions)
-  - [Method functions](#method-functions)
+  - [Methods](#methods)
 - [Detailed type rules](#detailed-type-rules)
 
 ## Install and quick start
@@ -260,13 +261,16 @@ The inferred result type includes `null` even when the loop has no precondition.
 Define a synchronous function with `func(name: type, ...): return-type { ... }` or an asynchronous procedure
 with `proc(name: type, ...): return-type { ... }`. The long forms are `function` and `procedure`.
 Both can return values and require braces around the body.
-Omit the colon and return type to use `any`, as in `func(value) { value }`.
 Braces containing a parenthesized expression, such as `{(value)}`, are ordinary code blocks.
 The last expression supplies the function's result. Use `-> value` to return early from the current function,
 or `=> value` to finish the entire script.
 
+When you omit the return type, the compiler combines the types of the last expression and any local `->` returns.
+Use `:any` to keep the result unrestricted. For recursive calls, specify a return type if the body needs a more
+precise type than `any`.
+
 ```text
-val absolute = func(value: integer): integer {
+val absolute = func(value: integer) {
     if value < 0 then -> -value;
     value
 };
@@ -578,24 +582,20 @@ asynchronous expressions and procedures. JavaScript calls `then` with resolve an
 replace the result, reject evaluation, or leave it pending if neither callback runs. Avoid using `then` as a method
 name on these objects. A non-callable property such as `['then': 123]` is safe.
 
-Set `config.timeout` to a positive number of milliseconds to give each evaluation a default deadline. The default is `0`,
-which disables the deadline. A positive `timeout` passed to `evaluate()` overrides the configured value for that call.
-Omitting the override or passing zero or a negative value uses the configured default. The evaluator checks the deadline
-before each loop condition and when entering a script function or procedure. Time spent waiting for a host promise
-counts toward the deadline. The evaluator cannot interrupt a pending host operation.
-
 **Returned functions and procedures.** You can evaluate the same compiled expression concurrently.
 JavaScript can call a returned script function or procedure directly. Passing it into another evaluation is
 unsupported, even inside an array or object. It retains its original scope, so the new evaluation's timeout
 does not apply to its body. A global return (`=>`) can also end the calling script early. Use `->` for early
 returns from functions and procedures that JavaScript calls directly.
 
-- A type supplied in `config.variables` stays fixed in either mode.
-- Strict mode requires a configured type for every referenced input.
-- Non-strict mode allows implicit inputs. An implicit input starts at `any` and accumulates the union of the types expected
-  at its uses. This includes uses in skipped branches, skipped loop bodies, and functions that are never called.
-  An unconstrained use contributes no type information. A call to an implicit input defaults to `f:{}` unless
-  an earlier use supplied a callable type. Declare host procedures explicitly.
+### Timeouts
+
+Set `config.timeout` to a positive number of milliseconds to give each evaluation a default deadline. The default is `0`,
+which disables the deadline. A positive `timeout` passed to `evaluate()` overrides the configured value for that call.
+Omitting the override or passing zero or a negative value uses the configured default.
+
+The evaluator checks the deadline at the start of each loop iteration and when entering a script function or procedure.
+Time spent waiting for a host promise counts toward the deadline. The evaluator cannot interrupt a pending host operation.
 
 ### Typed inputs and strict mode
 
@@ -619,8 +619,14 @@ console.log(await expression.evaluate({ price: 12.5, quantity: 3n })); // 37.5
 - `variables` declares input value types; structured types can be built with helpers such as `Type.arrayType(Type.Integer)`
   and `Type.objectType([["name", Type.String]])`.
 - A referenced input declared as `Type.Never` causes a compilation error.
-- `strict: true` rejects undeclared input names during compilation. It does not change the language's type compatibility rules.
 - `type` specifies the expected result type to be checked during compilation.
+- A type supplied in `config.variables` stays fixed in either mode.
+- Strict mode (`strict: true`) requires a configured type for every referenced input. It does not change the language's
+  type compatibility rules.
+- Non-strict mode allows implicit inputs. An implicit input starts at `any` and accumulates the union of the types expected
+  at its uses. This includes uses in skipped branches, skipped loop bodies, and functions that are never called.
+  An unconstrained use contributes no type information. A call to an implicit input defaults to `f:{}` unless
+  an earlier use supplied a callable type. Declare host procedures explicitly.
 
 Every referenced input must be supplied as an own property of the object passed to `evaluate`, even if its value is `undefined`.
 Before checking input types, `evaluate()` copies input arrays and records and converts all input `bigint` values to
@@ -795,7 +801,7 @@ val notation = AN.Format([..."answer":42]);
 
 ## Standard library
 
-Global functions use namespaces such as `Integer.Sum(...)`. Method functions use `value.Method(...)`.
+Global functions use namespaces such as `Integer.Sum(...)`. Methods use `value.Method(...)`.
 In the signatures below, `T?` means `T` or `null`, `...` marks variadic arguments, and `any` accepts any value.
 Trailing parameters whose type includes `null` can be omitted. Parameter names are explanatory; arguments are positional.
 
@@ -918,7 +924,7 @@ JSON.Format(["missing": null, "count": 1])  // '{"missing":null,"count":"1"}'
 - **IP.Encode(value: string?):buffer** — Encode an IPv4, IPv6, or CIDR string as a network-byte-order buffer; malformed or `null` input returns a zero-length buffer
 - **IP.Decode(value: buffer?):string?** — Decode a 4-, 5-, 16-, or 17-byte buffer as canonical IPv4, IPv6, or CIDR notation; malformed or `null` input returns `null`
 
-### Method functions
+### Methods
 
 #### General Functions
 

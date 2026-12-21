@@ -42,7 +42,7 @@ describe("MatchNode", () => {
 	});
 
 	it("returns null on a miss and infers an optional result when the fallback is omitted", () => {
-		const variable = new InputVariable(Type.Integer);
+		const variable = new InputVariable(Type.Integer, span);
 		const match = new MatchNode(span, new VariableNode(span, variable), [[literal(1n), literal(false)]]);
 		expect(match.type.equals(Type.OptionalBoolean)).toBe(true);
 		expect(match.satisfies(Type.Boolean)).toBe(false);

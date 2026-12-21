@@ -77,7 +77,6 @@ export class ArrayAtom implements IAtom {
 		const types = this._valTypes;
 		const other = atom._valTypes;
 		if (types instanceof Type) {
-			// Any two uniform arrays can both be empty.
 			return other instanceof Type || atom.intersects(this);
 		}
 		for (let index = 0; index < types.length; ++index) {

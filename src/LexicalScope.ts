@@ -1,5 +1,6 @@
 import { Type } from "./Type.js";
 import { LocalVariable } from "./Variable.js";
+import type { FinalNode } from "./node/FinalNode.js";
 
 export class LexicalScope {
 
@@ -7,7 +8,7 @@ export class LexicalScope {
 	protected readonly _subscopes: LexicalScope[] = [];
 	protected readonly _variables: Map<string, LocalVariable>;
 	protected readonly _type: Type;
-	readonly inFunction: boolean;
+	readonly retnodes?: FinalNode[];
 	inLoop: boolean;
 
 	constructor(
@@ -20,7 +21,7 @@ export class LexicalScope {
 		this._superscope = superscope;
 		this._variables = variables ?? new Map();
 		this._type = type ?? superscope?.type ?? Type.Any;
-		this.inFunction = boundary || Boolean(superscope?.inFunction);
+		this.retnodes = boundary ? [] : superscope?.retnodes;
 		this.inLoop = !boundary && Boolean(superscope?.inLoop);
 	}
 

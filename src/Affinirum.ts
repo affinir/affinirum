@@ -3,7 +3,6 @@ import { Value, normalize } from "./Value.js";
 import { Constant } from "./Constant.js";
 import { LocalVariable, InputVariable } from "./Variable.js";
 import { CallFrame } from "./CallFrame.js";
-import { ParserSpan } from "./ParserSpan.js";
 import { ParserState, keywords } from "./ParserState.js";
 import { LexicalScope } from "./LexicalScope.js";
 import { TypeParser } from "./TypeParser.js";
@@ -36,14 +35,14 @@ export class Affinirum {
 	protected readonly _script: string;
 	protected readonly _strict: boolean;
 	protected readonly _timeout: number;
-	protected readonly _scope: LexicalScope;
 	protected readonly _root: Node;
-	protected readonly _type = new TypeParser();
-	protected readonly _vartypes = new Map<string, Type>();
-	protected readonly _varspans = new Map<string, ParserSpan>();
-	protected readonly _variables = new Map<string, InputVariable>();
-	protected readonly _constants = new Map<string, Record<string, Constant>>(constants);
-	protected readonly _functions = new Map<string, Constant>(functions);
+	protected readonly _type: Type;
+	protected readonly _localVariables: LocalVariable[];
+	protected readonly _inputVariables = new Map<string, InputVariable>();
+	protected readonly _inputTypes = new Map<string, Type>();
+	protected readonly _globalConstants = new Map<string, Record<string, Constant>>(constants);
+	protected readonly _methodFunctions = new Map<string, Constant>(functions);
+	protected readonly _typeParser = new TypeParser();
 	protected _results: FinalNode[] = [];
 
 	/**
@@ -61,20 +60,22 @@ export class Affinirum {
 		variables?: Record<string, Type>,
 	}) {
 		this._script = script;
-		this._scope = new LexicalScope(undefined, undefined, config?.type);
+		const scope = new LexicalScope(undefined, undefined, config?.type);
+		this._type = scope.type;
 		this._strict = config?.strict ?? false;
 		this._timeout = !config?.timeout || config.timeout < 0 ? 0 : config.timeout;
 		if (config?.variables) {
 			for (const [vname, vtype] of Object.entries(config.variables)) {
-				this._vartypes.set(vname, vtype);
+				this._inputTypes.set(vname, vtype);
 			}
 		}
 		const state = new ParserState(this._script);
-		this._root = this._list(state.next(), this._scope);
+		this._root = this._list(state.next(), scope);
 		if (!state.isEnded) {
 			state.throwError("unexpected expression token or expression end");
 		}
-		this._root = this._root.compile(this._scope.type);
+		this._root = this._root.compile(scope.type);
+		this._localVariables = Array.from(scope.variables());
 	}
 
 	/**
@@ -111,7 +112,7 @@ export class Affinirum {
 	*/
 	variables(): Record<string, Type> {
 		const types: Record<string, Type> = Object.create(null);
-		for (const [name, variable] of this._variables) {
+		for (const [name, variable] of this._inputVariables) {
 			types[name] = variable.type;
 		}
 		return types;
@@ -128,16 +129,16 @@ export class Affinirum {
 			? timeout
 			: this._timeout;
 		const stop = timer ? new Date(new Date().getTime() + timer) : undefined;
-		const frame = new CallFrame(stop, this._scope.variables());
+		const frame = new CallFrame(stop, this._localVariables);
 		try {
 			const normalized = new WeakMap<object, Value>();
-			for (const [name, variable] of this._variables) {
+			for (const [name, variable] of this._inputVariables) {
 				if (!values || !Object.hasOwn(values, name)) {
-					this._varspans.get(name)?.throwError(`undefined variable ${name}:\n`);
+					variable.span.throwError(`undefined variable ${name}:\n`);
 				}
 				const value = normalize(values?.[name] ?? undefined, normalized);
 				if (!variable.type.acceptsValue(value)) {
-					this._varspans.get(name)?.throwError(`unexpected type ${Type.of(value)} for variable ${name} of type ${variable.type}:\n`);
+					variable.span.throwError(`unexpected type ${Type.of(value)} for variable ${name} of type ${variable.type}:\n`);
 				}
 				frame.add(variable, value);
 			}
@@ -197,7 +198,7 @@ export class Affinirum {
 			return this._unit(state, scope);
 		}
 		const assignable = state.equals("var");
-		if (!state.next().isIdentifier || this._constants.has(state.identifier)) {
+		if (!state.next().isIdentifier || this._globalConstants.has(state.identifier)) {
 			state.throwError("missing variable name");
 		}
 		const identifier = state.identifier;
@@ -207,7 +208,7 @@ export class Affinirum {
 		const span = state.start();
 		let type: Type | undefined;
 		if (state.next().equals(":")) {
-			type = this._type.parse(state.next());
+			type = this._typeParser.parse(state.next());
 		}
 		const variable = new LocalVariable(type, assignable);
 		scope.set(identifier, variable);
@@ -354,7 +355,7 @@ export class Affinirum {
 					state.next();
 				}
 				else if (state.isIdentifier) {
-					const func = access ? this._functions.get(state.identifier) : undefined;
+					const func = access ? this._methodFunctions.get(state.identifier) : undefined;
 					if (func) {
 						span.end(state);
 						if (state.next().equals("(")) {
@@ -440,7 +441,7 @@ export class Affinirum {
 			const span = state.start();
 			let node = this._unit(state.next(), scope);
 			if (state.equals(":")) {
-				const type = this._type.parse(state.next());
+				const type = this._typeParser.parse(state.next());
 				node = new CastNode(span.end(state), node, type);
 			}
 			state.closeParentheses();
@@ -460,13 +461,15 @@ export class Affinirum {
 			return this._function(state, scope);
 		}
 		else if (state.equals("->")) {
-			if (!scope.inFunction) {
+			if (!scope.retnodes) {
 				state.throwError("unexpected -> outside of a function");
 			}
-			return new FinalNode(state.start(), "return", this._unit(state.next(), scope), scope.type);
+			const node = new FinalNode(state.start(), "return", this._unit(state.next(), scope), scope.type);
+			scope.retnodes.push(node);
+			return node;
 		}
 		else if (state.equals("=>")) {
-			const node = new FinalNode(state.start(), "result", this._unit(state.next(), scope), this._scope.type);
+			const node = new FinalNode(state.start(), "result", this._unit(state.next(), scope), this._type);
 			this._results.push(node);
 			return node;
 		}
@@ -499,7 +502,7 @@ export class Affinirum {
 
 	protected _identifier(state: ParserState, scope: LexicalScope): Node {
 		const span = state.start();
-		const constants = this._constants.get(state.identifier);
+		const constants = this._globalConstants.get(state.identifier);
 		if (constants != null) {
 			if (!state.next().equals(".")) {
 				state.throwError("missing constant accessor operator");
@@ -515,18 +518,17 @@ export class Affinirum {
 			state.next();
 			return new ConstantNode(span, constant);
 		}
-		let variable = scope.get(state.identifier) ?? this._variables.get(state.identifier);
+		let variable = scope.get(state.identifier) ?? this._inputVariables.get(state.identifier);
 		if (variable == null) {
-			const type = this._vartypes.get(state.identifier);
+			const type = this._inputTypes.get(state.identifier);
 			if (type == null && this._strict) {
 				state.throwError(`undefined variable ${state.identifier} in strict mode`);
 			}
 			if (type?.isNever) {
 				state.throwError(`input variable ${state.identifier} cannot have type never`);
 			}
-			variable = new InputVariable(type);
-			this._variables.set(state.identifier, variable);
-			this._varspans.set(state.identifier, state.start());
+			variable = new InputVariable(type, span);
+			this._inputVariables.set(state.identifier, variable);
 		}
 		state.next();
 		return new VariableNode(span, variable);
@@ -539,7 +541,7 @@ export class Affinirum {
 		let variadic = false;
 		const variables = new Map<string, LocalVariable>();
 		while (!state.next().equals(")")) {
-			if (!state.isIdentifier || this._constants.has(state.identifier)) {
+			if (!state.isIdentifier || this._globalConstants.has(state.identifier)) {
 				state.throwError("missing function argument name");
 			}
 			const identifier = state.identifier;
@@ -556,7 +558,7 @@ export class Affinirum {
 					state.next();
 				}
 				if (!variadic || !state.equals(")")) {
-					argType = this._type.parse(state);
+					argType = this._typeParser.parse(state);
 				}
 				if (variadic) {
 					argType = Type.arrayType(argType);
@@ -572,7 +574,8 @@ export class Affinirum {
 			}
 		}
 		state.closeParentheses();
-		const returnType = state.next().equals(":") ? this._type.parse(state.next()) : Type.Any;
+		const inferReturn = !state.next().equals(":");
+		const returnType = inferReturn ? Type.Any : this._typeParser.parse(state.next());
 		state.openBraces();
 		state.next();
 		const args = Array.from(variables.values());
@@ -590,7 +593,7 @@ export class Affinirum {
 		state.next();
 		const subnode = new BlockNode(span, subnodes);
 		const functionType = Type.functionType([[returnType, args.map((v) => v.type), { asynchronous, variadic }]]);
-		return new FunctionNode(span, subnode, [...subscope.variables()], args, functionType);
+		return new FunctionNode(span, subnode, [...subscope.variables()], args, functionType, inferReturn ? subscope.retnodes : undefined);
 	}
 
 	protected _block(state: ParserState, scope: LexicalScope): Node {

@@ -265,6 +265,13 @@ use(func(x:integer):integer {  x })
 	])("allows Filter to use %s", async (callback) => {
 		expect(await new Affinirum(`[1,2,3].Filter(${callback})`).evaluate()).toEqual([2n, 3n]);
 	});
+	it("infers a returned procedure and rejects it as a Filter predicate", async () => {
+		const factory = "val factory=func() { proc(x:integer) { false } };";
+		const script = new Affinirum(factory + "factory()(1)");
+		expect(script.asynchronous).toBe(true);
+		expect(await script.evaluate()).toBe(false);
+		expect(() => new Affinirum(factory + "[1,2].Filter(factory())")).toThrow();
+	});
 	it.each<[string, RegExp]>([
 		["[1].Derive(func(value:integer):integer { 'bad'})", /type string mismatch with expected type integer/],
 		["['a'].Compose(func(acc:[:],key:string):string { key.CharAt(0)})", /mismatch with expected type string/],

@@ -40,7 +40,6 @@ export class AssignmentNode extends InvocationNode {
 
 	override compile(type = Type.Any): Node {
 		if (this._operator) {
-			// Resolve the target type before checking it as the operator's first operand.
 			this._anode = this._anode.compileAssignment(Type.Any);
 			const args = [this._anode, this._subnode];
 			this._type = this.compileArguments(this._operator.type, args, 1);

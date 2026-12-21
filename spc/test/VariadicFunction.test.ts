@@ -42,7 +42,7 @@ describe("Variadic function argument test", () => {
 	});
 	it("binds an untyped variadic parameter as an array", async () => {
 		const expression = new Affinirum("func(items:...) { items}");
-		expect(expression.type.equals(Type.functionType([[Type.Any, [Type.Array], { variadic: true }]]))).toBe(true);
+		expect(expression.type.equals(Type.functionType([[Type.Array, [Type.Array], { variadic: true }]]))).toBe(true);
 		const collect = await expression.evaluate() as (...items: (bigint | string)[]) => unknown;
 		expect(collect(1n, "two")).toEqual([1n, "two"]);
 	});

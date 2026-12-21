@@ -162,7 +162,7 @@ describe("Optional calls", () => {
 		const optionalCall = new CallNode(span, callee, [receiver], true);
 		expect(optionalCall.type.equals(Type.OptionalInteger)).toBe(true);
 
-		const value = new InputVariable();
+		const value = new InputVariable(undefined, span);
 		const node = new CallNode(span, select, [new VariableNode(span, value), optionalCall]).compile();
 		const frame = new CallFrame();
 		frame.add(value, "text");

@@ -42,8 +42,13 @@ describe("Compiled type test", () => {
 		["[\"0\",1,2,\"3\"]", "[string,integer,integer,string]"],
 		["[\"a\":100,\"b\":\"100\"]", "[\"a\":integer,\"b\":string]"],
 		["func  ():null { null}", "f():{null}"],
-		["func() { null}", "f():{}"],
-		["proc() { null}", "p():{}"],
+		["func() { null}", "f():{null}"],
+		["proc() { null}", "p():{null}"],
+		["func(value) { value }", "f(any):{}"],
+		["func(n:integer) { if n<0 then { ->'negative' }; n }", "f(integer):{integer|string}"],
+		["func(x:boolean) { if x then =>'stop'; 1 }", "string|f(boolean):{integer}"],
+		["val factory=func() { proc(x:integer) { ->false } };factory", "f():{p(integer):{boolean}}"],
+		["val count=proc(n:integer) { if n==0 then 1 else count(n-1) };count", "p(integer):{}"],
 		["val f:f():{}=func() { 7};f", "f():{}"],
 		["val f:f:{any}=func() { 7};f", "f:{}"],
 		["val p:p():{any}=proc() { 7};p", "p():{}"],
@@ -51,7 +56,7 @@ describe("Compiled type test", () => {
 		["func (i:float):boolean { i==0}", "f(float):{boolean}"],
 		["procedure(i:float):boolean { i==0}", "p(float):{boolean}"],
 		["val f:f(integer):{string}|null;f", "null|f(integer):{string}"],
-		["func(f:f(integer):{string|null}) { }", "f(f(integer):{null|string}):{}"],
+		["func(f:f(integer):{string|null}) { }", "f(f(integer):{null|string}):{null}"],
 		["func():string? { null}", "f():{null|string}"],
 		["func():string|null { null}", "f():{null|string}"],
 		["func():[...string|null] { [null,'text']}", "f():{[...null|string]}"],
@@ -147,7 +152,8 @@ describe("Compiled type test", () => {
 	});
 	it.each<[string, Type]>([
 		[":integer", Type.Integer],
-		["", Type.Any],
+		[":any", Type.Any],
+		["", Type.Integer],
 	])("parses a function body and early return with annotation %s", async (annotation, returnType) => {
 		const expression = new Affinirum(`func(a:integer)${annotation} { if a<0 then {->0};val doubled=a*2;doubled}`);
 		expect(expression.type.equals(Type.functionType([[returnType, [Type.Integer]]]))).toBe(true);
@@ -157,7 +163,8 @@ describe("Compiled type test", () => {
 	});
 	it.each<[string, Type]>([
 		[":integer", Type.Integer],
-		["", Type.Any],
+		[":any", Type.Any],
+		["", Type.Integer],
 	])("parses a procedure body and early return with annotation %s", async (annotation, returnType) => {
 		const expression = new Affinirum(`proc(a:integer)${annotation} { if a<0 then {->0};val doubled=a*2;doubled}`);
 		expect(expression.type.equals(Type.functionType([[returnType, [Type.Integer], { asynchronous: true }]]))).toBe(true);

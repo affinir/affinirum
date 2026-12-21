@@ -4,14 +4,15 @@ import { Variable } from "../Variable.js";
 import { Type } from "../Type.js";
 import { Value } from "../Value.js";
 import { CallFrame } from "../CallFrame.js";
-import { FinalValue } from "./FinalNode.js";
+import { FinalNode, FinalValue } from "./FinalNode.js";
 
 export class FunctionNode extends Node {
 
 	protected _subnode: Node;
 	protected readonly _variables: readonly Variable[];
 	protected readonly _arguments: readonly Variable[];
-	protected readonly _type: Type;
+	protected _type: Type;
+	protected readonly _retnodes?: readonly FinalNode[];
 
 	constructor(
 		span: ParserSpan,
@@ -19,12 +20,14 @@ export class FunctionNode extends Node {
 		variables: readonly Variable[],
 		args: readonly Variable[],
 		type: Type,
+		retnodes?: readonly FinalNode[],
 	) {
 		super(span);
 		this._subnode = subnode;
 		this._arguments = args;
 		this._variables = variables;
 		this._type = type;
+		this._retnodes = retnodes;
 	}
 
 	override get type(): Type {
@@ -32,10 +35,14 @@ export class FunctionNode extends Node {
 	}
 
 	override compile(type = Type.Any): Node {
-		const retType = this._type.functionAtomRetType() ?? Type.Any;
+		const [[retType, argTypes, options]] = this._type.functionSignatures();
 		this._subnode = this._subnode.compile(retType);
 		if (!this._type.isAsynchronousFunction && this._subnode.asynchronous) {
 			this.throwError("asynchronous operation in synchronous function");
+		}
+		if (this._retnodes) {
+			const inferred = Type.union(this._subnode.type, ...this._retnodes.map((node) => node.valueType));
+			this._type = Type.functionType([[inferred, argTypes, options]]);
 		}
 		return super.compile(type);
 	}
@@ -53,7 +60,6 @@ export class FunctionNode extends Node {
 					if (!this._subnode.asynchronous) {
 						return this._subnode.evaluate(subframe);
 					}
-					// Recursive procedures can reach the next call before any child suspends.
 					await Promise.resolve();
 					return await this._subnode.evaluateAsync(subframe);
 				}

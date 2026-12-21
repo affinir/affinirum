@@ -13,7 +13,6 @@ export abstract class InvocationNode extends Node {
 		for (let i = compiledCount; i < argc; ++i) {
 			const parameters = (hints.length ? hints : candidates).map((signature) => signature.paramType(i) ?? Type.Any);
 			const union = Type.union(...parameters);
-			// An inferred union must fit a candidate parameter to stay a concrete type.
 			const hint = parameters.some((type) => type.accepts(union)) ? union : Type.Any;
 			const node = args[i] = args[i].compile(hint);
 			hints = hints.filter((signature) =>

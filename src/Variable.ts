@@ -1,19 +1,18 @@
+import { ParserSpan } from "./ParserSpan.js";
 import { Type } from "./Type.js";
 
 export abstract class Variable {
 
 	protected _type: Type | undefined;
+	readonly declared: boolean;
 
-	constructor(type?: Type) {
+	constructor(type: Type | undefined) {
 		this._type = type;
+		this.declared = Boolean(type);
 	}
 
 	get type() {
 		return this._type ?? Type.Any;
-	}
-
-	get declared() {
-		return Boolean(this._type);
 	}
 
 	abstract declare(type: Type): void;
@@ -24,13 +23,13 @@ export class LocalVariable extends Variable {
 
 	protected readonly _assignable: boolean;
 
-	constructor(type?: Type, assignable?: boolean) {
+	constructor(type: Type | undefined, assignable: boolean) {
 		super(type);
-		this._assignable = assignable ?? false;
+		this._assignable = assignable;
 	}
 
 	override declare(type: Type) {
-		if (!this._type) {
+		if (!this.declared) {
 			this._type = type;
 		}
 	}
@@ -43,21 +42,21 @@ export class LocalVariable extends Variable {
 
 export class InputVariable extends Variable {
 
-	protected readonly _declared: boolean;
+	protected _span: ParserSpan;
 
-	constructor(type?: Type) {
+	constructor(type: Type | undefined, span: ParserSpan) {
 		super(type);
-		this._declared = Boolean(type);
+		this._span = span;
 	}
 
 	override declare(type: Type): void {
-		if (!this._declared) {
+		if (!this.declared) {
 			this._type = this._type ? Type.union(this._type, type) : type;
 		}
 	}
 
-	override get declared() {
-		return this._declared;
+	get span() {
+		return this._span;
 	}
 
 }

@@ -29,9 +29,9 @@ export class CastNode extends Node {
 		if (source.isNever) {
 			this._subnode.throwError("cast operand must produce a value");
 		}
+		const functionType = source.isAny ? undefined : source.reduce(Type.Function);
 		if (!source.intersects(this._type) ||
-			source.isAsynchronousFunction && !this._type.isAny &&
-			!this._type.isAsynchronousFunction && this._type.intersects(Type.Function)) {
+			functionType && this._type.intersects(Type.Function) && !this._type.accepts(functionType)) {
 			this.throwError(`cannot cast type ${source} to type ${this._type}`);
 		}
 		this._asynchronous = this._subnode.asynchronous;
