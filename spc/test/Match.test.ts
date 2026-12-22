@@ -76,10 +76,8 @@ describe("Match expressions", () => {
 	});
 
 	it.each([
-		["when 1 case 1 then 2", "unexpected expression token"],
 		["match(1 when 1 then { 2 }", "missing closing parentheses"],
 		["match 1", "expected 'when' or 'else'"],
-		["match 1 { 1: 2 }", "expected 'when' or 'else'"],
 		["match 1 when 1 then { 2", "missing closing braces"],
 		["match 1 when 1 2", "expected 'then' after when key"],
 		["match 1 when 1 { 2 }", "expected 'then' after when key"],

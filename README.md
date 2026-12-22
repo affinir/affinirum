@@ -350,7 +350,8 @@ can still modify shared variables or call host functions, even after the script 
 ### Arrays and objects
 
 Arrays hold ordered values of any type and use zero-based indexes. Access an item with brackets or a dot followed by
-an integer. Use `.?` to check whether an index exists. Write an empty array as `[]`.
+an integer. Use `items.?0` to check a literal index or `items.Has(i)` to check a computed index. Write an empty
+array as `[]`.
 
 ```text
 val items = [10, 20, 30];
@@ -381,12 +382,21 @@ val updated = Object.Merge(original, ["score": 20, "active": true]);
 `Object.Merge` creates a new object; later arguments take precedence for duplicate keys. Array concatenation and
 object merging are shallow: nested values are shared by reference, with their contents preserved at the script level.
 
-Missing indexes and properties read as `null`. A typed indexed read includes `null` in its result type, even for a
-declared tuple item or record property. Use optional access for subsequent steps, as in `matrix[0]?[1]`.
+Ordinary access with `.` or `[]` preserves the member type, including the element or value type of a uniform
+array or object. A missing entry raises a type error if the result type excludes `null`. If the result type
+is optional or `any`, a missing entry reads as `null`.
 
 Use `?.` for optional dot access, as in `entry?.name` or `items?.0`, and `?[...]` for optional access with a
 computed key or index. Both return `null` when the receiver is `null` or the entry is missing. For a null
 receiver, `?[...]` skips evaluating the key or index at runtime.
+
+```text
+val scores: [...:integer] = ["alice": 10];
+val name = "bob";
+scores.alice + 1;                             // 11
+if scores.Has(name) then scores[name] else 0; // 0
+scores?[name] ?: 0                            // 0
+```
 
 Use `?.?` for optional presence checks, as in `entry?.?name` or `items?.?0`. The result is `null` for a null
 receiver, `true` for an existing key or an in-range index, and `false` otherwise.

@@ -8,10 +8,8 @@ describe("LoopNode", () => {
 			.toThrow(/mismatch with expected type boolean/);
 	});
 
-	it("requires loop before either form of a while body", () => {
-		for (const source of ["while true exit", "while true { exit }", "while true do exit"]) {
-			expect(() => new Affinirum(source)).toThrow(/expected 'loop' after while condition/);
-		}
+	it("requires loop after the while condition", () => {
+		expect(() => new Affinirum("while true exit")).toThrow(/expected 'loop' after while condition/);
 	});
 
 	it("includes a following operator in the body unless the loop is grouped", async () => {

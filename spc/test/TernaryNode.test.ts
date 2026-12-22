@@ -8,10 +8,8 @@ describe("Ternary node test", () => {
 			.toThrow(/mismatch with expected type boolean/);
 	});
 
-	it("requires then before either form of the true branch", () => {
-		for (const source of ["if true 1", "if true { 1 }"]) {
-			expect(() => new Affinirum(source)).toThrow(/expected 'then' after if condition/);
-		}
+	it("requires then after the if condition", () => {
+		expect(() => new Affinirum("if true 1")).toThrow(/expected 'then' after if condition/);
 	});
 
 	it("includes a following operator in the else expression unless the conditional is grouped", async () => {

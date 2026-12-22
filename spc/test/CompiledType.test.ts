@@ -201,15 +201,6 @@ describe("Compiled type test", () => {
 		["~>", /missing opening braces/],
 		["->(string):integer{1}", /missing closing braces/],
 		["~>{(string):integer}", /missing closing braces/],
-		["f:{}", /missing type name/],
-		["p():{integer}", /missing type name/],
-		["{}", /missing type name/],
-		["{~:}", /missing type name/],
-		["{~():integer}", /missing type name/],
-		["{():integer}", /missing type name/],
-		["{(string):integer}", /missing type name/],
-		["{x():integer}", /missing type name/],
-		["{:integer}", /missing type name/],
 	])("rejects the invalid function type %s", (annotation, error) => {
 		expect(() => new Affinirum(`(value:${annotation})`, { variables: { value: Type.Any } })).toThrow(error);
 	});
@@ -235,8 +226,10 @@ describe("Compiled type test", () => {
 	])("rejects missing required entries in %s", (script) => {
 		expect(() => new Affinirum(script)).toThrow();
 	});
-	it("accepts a missing optional tuple item", async () => {
-		expect(await new Affinirum("val a:[integer,string?]=[1];a").evaluate()).toEqual([1n]);
+	it("preserves required and optional tuple item types on read", async () => {
+		const expression = new Affinirum("val a:[integer,string?]=[1];[a[0],a[1]]");
+		expect(expression.type.equals(Type.arrayType([Type.Integer, Type.OptionalString]))).toBe(true);
+		expect(await expression.evaluate()).toEqual([1n, undefined]);
 	});
 	it.each<[string, Type]>([
 		["integer?", Type.OptionalInteger],

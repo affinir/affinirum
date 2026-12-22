@@ -52,22 +52,42 @@ describe("Access node test", () => {
 	});
 
 	it("returns undefined for optional access through a nullable receiver", () => {
-		const source = new CallNode(span, constant(() => undefined, Type.functionType([[Type.OptionalObject, []]])), []);
+		const type = Type.objectType(Type.Integer).toOptional();
+		const source = new CallNode(span, constant(() => undefined, Type.functionType([[type, []]])), []);
 		const node = new AccessNode(span, source, constant("key"), funcOptionalAt);
 		expect(node.compile().evaluate(new CallFrame())).toBeUndefined();
+		expect(node.type.equals(Type.OptionalInteger)).toBe(true);
 	});
 
-	it("infers the block result after reading a missing index from an array of never", async () => {
-		const expression = new Affinirum("val items=([]:[...never]); items[0]; false");
+	it("infers the block result after an optional read from an array of never", async () => {
+		const expression = new Affinirum("val items=([]:[...never]); items?[0]; false");
 		expect(expression.type.equals(Type.Boolean)).toBe(true);
 		expect(await expression.evaluate()).toBe(false);
+	});
+
+	it.each([
+		"val scores:[...:integer]=[:];scores.alice",
+		"val items:[...integer]=[];items[~>() { 0 }()]",
+	])("rejects a missing entry of a required type in %s", async (script) => {
+		const expression = new Affinirum(script);
+		expect(expression.type.equals(Type.Integer)).toBe(true);
+		await expect(expression.evaluate()).rejects.toThrow(/indexed value mismatch/);
+	});
+
+	it.each([
+		"val items:[...integer]=[];items?[~>() { 0 }()]",
+		"val entry:['count':integer?]=[:];entry.count",
+	])("allows a missing entry when the result is optional in %s", async (script) => {
+		const expression = new Affinirum(script);
+		expect(expression.type.equals(Type.OptionalInteger)).toBe(true);
+		expect(await expression.evaluate()).toBeUndefined();
 	});
 
 	it("checks indexed reads against the expected result type", () => {
 		const source = new CallNode(span, constant(() => [1n], Type.functionType([[Type.arrayType(Type.Integer), []]])), []);
 		const node = new AccessNode(span, source, constant(0n), funcAt);
 		expect(() => node.compile(Type.String)).toThrow(/mismatch with expected type string/);
-		expect(node.type.equals(Type.OptionalInteger)).toBe(true);
+		expect(node.type.equals(Type.Integer)).toBe(true);
 	});
 
 	it("accepts a string key when the container type is unknown", () => {

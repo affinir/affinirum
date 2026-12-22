@@ -272,11 +272,11 @@ describe("Indexed assignment test", () => {
 
 	it.each<[string, Type, Value]>([
 		["var value:['items':[...integer]]=['items':[1]];value.items", Type.arrayType(Type.Integer), [1n]],
-		["var value:['child':['count':integer]]=['child':['count':1]];(value.child:['count':integer]).count", Type.Integer, 1n],
+		["var value:['child':['count':integer]]=['child':['count':1]];value.child.count", Type.Integer, 1n],
 		["var value:[...[...integer]]=[[1]];value[0]", Type.arrayType(Type.Integer), [1n]],
-	])("reports the indexed member type as optional in %s", async (script, type, expected) => {
+	])("preserves the indexed member type in %s", async (script, type, expected) => {
 		const expression = new Affinirum(script);
-		expect(expression.type.equals(type.toOptional())).toBe(true);
+		expect(expression.type.equals(type)).toBe(true);
 		expect(await expression.evaluate()).toEqual(expected);
 	});
 
@@ -297,10 +297,10 @@ describe("Indexed assignment test", () => {
 
 	it("preserves uniform object member types through a computed key", async () => {
 		const type = Type.arrayType(Type.Integer);
-		const expression = new Affinirum("var value=values;(value[key]:[...integer])[0]=2;value[key]", {
+		const expression = new Affinirum("var value=values;value[key][0]=2;value[key]", {
 			variables: { values: Type.objectType(type), key: Type.String },
 		});
-		expect(expression.type.equals(type.toOptional())).toBe(true);
+		expect(expression.type.equals(type)).toBe(true);
 		expect(await expression.evaluate({ values: { a: [1n] }, key: "a" })).toEqual([2n]);
 	});
 

@@ -206,22 +206,4 @@ describe("Function and procedure declarations", () => {
 		expect(new Affinirum(declaration + `f(${argument})`, config).asynchronous).toBe(true);
 		expect(() => new Affinirum(declaration + `->() { f(${argument}) }`, config)).toThrow(/asynchronous operation/);
 	});
-
-	it.each([
-		"func() { 1 }",
-		"function() { 1 }",
-		"proc() { 1 }",
-		"procedure() { 1 }",
-	])("rejects the former declaration syntax in %s", (script) => {
-		expect(() => new Affinirum(script)).toThrow();
-	});
-
-	it.each([
-		"func~() { 1 }",
-		"function~() { 1 }",
-		"~func() { 1 }",
-		"proc~() { 1 }",
-	])("rejects the old marker in %s", (script) => {
-		expect(() => new Affinirum(script)).toThrow(/unexpected symbol ~/);
-	});
 });

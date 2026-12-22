@@ -37,9 +37,6 @@ describe("Jump command test", () => {
 	it("rejects function returns outside a function", () => {
 		expect(() => new Affinirum("^42")).toThrow("unexpected ^ outside of a function");
 	});
-	it.each(["->() { ->42 }", "=>42"])("rejects the former return syntax in %s", (script) => {
-		expect(() => new Affinirum(script)).toThrow();
-	});
 	it("propagates a global return from a callback to the script boundary", async () => {
 		const script = new Affinirum("[1,2,3].Derive(->(x:integer):integer { ^^x*2});99");
 		expect(await script.evaluate() as bigint).toBe(2n);

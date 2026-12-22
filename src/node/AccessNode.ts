@@ -46,7 +46,7 @@ export class AccessNode extends AssignableNode {
 
 	override compile(type = Type.Any): Node {
 		this._compileAccess();
-		if (!this._subnode.type.isNever) {
+		if (this._operator === funcOptionalAt && !this._subnode.type.isNever) {
 			this._type = this.type.toOptional();
 		}
 		super.compile(type);
@@ -77,7 +77,7 @@ export class AccessNode extends AssignableNode {
 			this.throwError("indexed value must be an array or object");
 		}
 		const value = func(composite, this._inode.evaluate(frame));
-		if (value != null && !this.type.acceptsValue(value)) {
+		if (!this.type.acceptsValue(value)) {
 			this.throwError(`indexed value mismatch with expected type ${this._type}`);
 		}
 		return value;
@@ -96,7 +96,7 @@ export class AccessNode extends AssignableNode {
 		const key = this._inode.asynchronous ? await this._inode.evaluateAsync(frame) : this._inode.evaluate(frame);
 		const result = func(composite, key);
 		const value = result instanceof Promise ? await result : result;
-		if (value != null && !this.type.acceptsValue(value)) {
+		if (!this.type.acceptsValue(value)) {
 			this.throwError(`indexed value mismatch with expected type ${this._type}`);
 		}
 		return value;
