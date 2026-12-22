@@ -56,12 +56,12 @@ describe("Execution timeout", () => {
 	});
 
 	it("propagates a timeout through all without aggregating it", async () => {
-		const expression = new Affinirum("all { advance(), ->(){ 1 }() }", { timeout: 10, variables });
+		const expression = new Affinirum("all [advance(), ->(){ 1 }()]", { timeout: 10, variables });
 		await expect(expression.evaluate({ advance })).rejects.toThrow("execution timeout");
 	});
 
 	it("keeps the deadline for a losing race branch after evaluation finishes", async () => {
-		const expression = new Affinirum("race { 1, { wait(); ->(){ record() }() } }", {
+		const expression = new Affinirum("race [1, { wait(); ->(){ record() }() }]", {
 			timeout: 10,
 			variables: { wait: Type.AsynchronousFunction, record: Type.SynchronousFunction },
 		});

@@ -317,25 +317,31 @@ stop();
 
 ### Concurrent expressions
 
-Use `all` to collect every result and `race` to take the first result or failure. Both start the comma-separated
-expressions from left to right without waiting for pending operations. Synchronous work still runs in sequence.
-Both operators are asynchronous, even with synchronous operands. Use them at the top level or inside a procedure.
+`all` and `race` evaluate a list of expressions concurrently. The square brackets are part of the operator syntax.
+Each comma-separated expression inside the brackets is a separate operand.
+
+In `all [a(), b()]` and `race [a(), b()]`, `b()` can start while `a()` is still pending. In `val tasks = [a(), b()]`,
+the calls run in sequence and `tasks` holds their results. An array variable cannot replace the bracketed list,
+so `all tasks` and `race tasks` are invalid. Writing `all [tasks]` treats the entire array as one operand.
+
+Evaluation starts from left to right. Synchronous work still runs in sequence. Both operators are asynchronous,
+even with synchronous operands. Use them at the top level or inside a procedure.
 
 In this example, the host provides two procedures, `primary` and `backup`, each of type `~>(integer):float{}`.
 The script requests both prices concurrently and uses the first response for each item.
 
 ```text
 val price = ~>(id: integer) {
-    race { primary(id), backup(id) }
+    race [primary(id), backup(id)]
 };
-all { price(42), price(43) }
+all [price(42), price(43)]
 ```
 
 - `all` waits for every expression to finish and returns a tuple in source order, here `[float,float]`.
   If any expressions fail, evaluation rejects with an `AggregateError`, even for a single failure.
-  Its `errors` array contains the original failures in source order. `all {}` returns `[]`.
+  Its `errors` array contains the original failures in source order. `all []` returns `[]`.
 - `race` returns the first value or propagates the first failure, whichever comes first. Its type is the union
-  of the operand types. An empty `race {}` is a compilation error.
+  of the operand types. An empty `race []` is a compilation error.
 
 Returns (`^`, `^^`), loop jumps (`next`, `exit`), and execution timeouts propagate immediately through `all`.
 In a `race`, only the first outcome affects the caller. Neither operator cancels unfinished work. Other branches

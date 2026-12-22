@@ -484,14 +484,14 @@ export class Affinirum {
 			const span = state.start();
 			const race = state.equals("race");
 			const subnodes: Node[] = [];
-			state.next().openBraces();
-			while (!state.next().equals("}")) {
+			state.next().openBrackets();
+			while (!state.next().equals("]")) {
 				subnodes.push(this._unit(state, scope));
 				if (!state.equals(",")) {
 					break;
 				}
 			}
-			state.closeBraces();
+			state.closeBrackets();
 			span.end(state);
 			state.next();
 			return new ParallelNode(span, subnodes, race);

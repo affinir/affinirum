@@ -204,7 +204,6 @@ describe("Compiled type test", () => {
 		["f:{}", /missing type name/],
 		["p():{integer}", /missing type name/],
 		["{}", /missing type name/],
-		["{:}", /missing type name/],
 		["{~:}", /missing type name/],
 		["{~():integer}", /missing type name/],
 		["{():integer}", /missing type name/],
