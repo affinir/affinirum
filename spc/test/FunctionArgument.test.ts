@@ -272,6 +272,19 @@ use(->(x:integer):integer {  x })
 		expect(await script.evaluate()).toBe(false);
 		expect(() => new Affinirum(factory + "[1,2].Filter(factory())")).toThrow();
 	});
+	it.each(["check ?: fallback", "check.Coalesce(fallback)"])("preserves procedure types through %s", async (callback) => {
+		const source = "val check:~>(integer):boolean{}? = ~>(x:integer){ false }; val fallback=->(x:integer){ true };";
+		const script = new Affinirum(`${source}(${callback})(1)`, { strict: true });
+		expect(script.asynchronous).toBe(true);
+		expect(await script.evaluate()).toBe(false);
+		expect(() => new Affinirum(`${source}[1,2].Filter(${callback})`, { strict: true })).toThrow();
+		expect(() => new Affinirum(`${source}[1,2].Derive(${callback})`, { strict: true })).toThrow();
+	});
+	it("accepts a synchronous fallback predicate", async () => {
+		const script = new Affinirum("val check:->(integer):boolean{}?; [1,2].Filter(check ?: ->(x:integer){ x>1 })");
+		expect(script.asynchronous).toBe(false);
+		expect(await script.evaluate()).toEqual([2n]);
+	});
 	it.each<[string, RegExp]>([
 		["[1].Derive(->(value:integer):integer { 'bad'})", /type string mismatch with expected type integer/],
 		["['a'].Compose(->(acc:[:],key:string):string { key.CharAt(0)})", /mismatch with expected type string/],

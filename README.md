@@ -10,6 +10,7 @@ Affinirum runs in browsers and Node.js with an ES2022 runtime. The package provi
 - Infers types and folds constant expressions during compilation.
 - Allows declarations of fixed and reassignable variables, and indexed array or object updates.
 - Supports typed synchronous functions, asynchronous procedures, callbacks, and variadic parameters.
+- Runs independent operations concurrently with `all` and `race`.
 
 ## Contents
 
@@ -21,6 +22,7 @@ Affinirum runs in browsers and Node.js with an ES2022 runtime. The package provi
   - [Match expressions](#match-expressions)
   - [Loops](#loops)
   - [Functions and returns](#functions-and-returns)
+  - [Concurrent expressions](#concurrent-expressions)
   - [Arrays and objects](#arrays-and-objects)
   - [Method calls and chaining](#method-calls-and-chaining)
   - [Types](#types)
@@ -131,8 +133,8 @@ A read or assignment expression can have a more specific type than the binding. 
 
 Bindings declared inside a block are local to that block. Names must start with an ASCII letter, `$`, or `_`,
 followed by any combination of those characters and digits, such as `x`, `_a1$`, or `abc25`.
-Language keywords, including `var`, `val`, `if`, `then`, `else`, `match`, `when`, `while`, `loop`, `until`, `next`, and
-`exit`, are reserved, as are type names and their aliases.
+Language keywords, including `var`, `val`, `if`, `then`, `else`, `match`, `when`, `all`, `race`, `while`, `loop`,
+`until`, `next`, and `exit`, are reserved, as are type names and their aliases.
 
 Built-in methods that transform arrays or objects produce replacement values while preserving their inputs.
 Concatenation follows the same rule.
@@ -287,7 +289,7 @@ getPrice(42)
 ```
 
 Here the host declares `lookup` as `Type.functionType([[Type.Float, [Type.Integer], { asynchronous: true }]])`.
-After compilation, `expression.asynchronous` reports whether evaluating the script may involve an asynchronous call.
+After compilation, `expression.asynchronous` reports whether evaluating the script may involve an asynchronous operation.
 Declaring or returning a procedure alone leaves this property `false`. When a script returns a procedure,
 `await expression.evaluate()` yields a callable function that returns a promise on each invocation.
 
@@ -312,6 +314,32 @@ val stop = ->(): integer { ^^ 42 };
 stop();
 0 // The script returns 42 before reaching this expression.
 ```
+
+### Concurrent expressions
+
+Use `all` to collect every result and `race` to take the first result or failure. Both start the comma-separated
+expressions from left to right without waiting for pending operations. Synchronous work still runs in sequence.
+Both operators are asynchronous, even with synchronous operands. Use them at the top level or inside a procedure.
+
+In this example, the host provides two procedures, `primary` and `backup`, each of type `~>(integer):float{}`.
+The script requests both prices concurrently and uses the first response for each item.
+
+```text
+val price = ~>(id: integer) {
+    race { primary(id), backup(id) }
+};
+all { price(42), price(43) }
+```
+
+- `all` waits for every expression to finish and returns a tuple in source order, here `[float,float]`.
+  If any expressions fail, evaluation rejects with an `AggregateError`, even for a single failure.
+  Its `errors` array contains the original failures in source order. `all {}` returns `[]`.
+- `race` returns the first value or propagates the first failure, whichever comes first. Its type is the union
+  of the operand types. An empty `race {}` is a compilation error.
+
+Returns (`^`, `^^`), loop jumps (`next`, `exit`), and execution timeouts propagate immediately through `all`.
+In a `race`, only the first outcome affects the caller. Neither operator cancels unfinished work. Other branches
+can still modify shared variables or call host functions, even after the script has returned.
 
 ### Arrays and objects
 
@@ -402,7 +430,7 @@ Each `?.` applies to one step, so use it at each step that can receive `null`, a
 | `[:]` | Named properties whose values can have any type |
 | `any` | A type that accepts any value |
 | `->{}` | Synchronous function with unspecified parameters and an `any` result |
-| `~>{}` | Function or procedure with unspecified parameters and an `any` result, called asynchronously |
+| `~>{}` | Asynchronous procedure with unspecified parameters and an `any` result |
 | `->:integer{}` | Function with unspecified parameters returning an integer |
 | `~>:integer{}` | Procedure with unspecified parameters returning an integer |
 | `->(){}` | Function taking no arguments and returning `any` |
@@ -554,7 +582,9 @@ A range is already an array, so `[1..3]` contains one nested array: `[[1,2,3]]`.
 operand is `false`; `|` and `or` skip it when the left operand is `true`.
 
 `value ?: fallback` evaluates `value` first and evaluates `fallback` only when `value` is `null`.
-`value.Coalesce(fallback)` follows the same rule.
+`value.Coalesce(fallback)` follows the same rule. If `count` has type `integer?`, then `count ?: 0` has type
+`integer` and `count ?: "unknown"` has type `integer | string`. When the inferred type includes a procedure,
+the compiler rejects its use as a synchronous callback. A possible result of type `any` keeps the result type `any`.
 
 Constant folding can evaluate subexpressions during compilation, including within code that would be skipped at runtime.
 For example, `false and (1 / 0 == 0)` fails during compilation even though the right operand would be skipped at runtime.
@@ -588,10 +618,9 @@ replace the result, reject evaluation, or leave it pending if neither callback r
 name on these objects. A non-callable property such as `['then': 123]` is safe.
 
 **Returned functions and procedures.** You can evaluate the same compiled expression concurrently.
-JavaScript can call a returned script function or procedure directly. Passing it into another evaluation is
-unsupported, even inside an array or object. It retains its original scope, so the new evaluation's timeout
-does not apply to its body. A global return (`^^`) can also end the calling script early. Use `^` for early
-returns from functions and procedures that JavaScript calls directly.
+JavaScript can call a returned script function or procedure directly. It retains its original scope and deadline.
+Passing it into another evaluation is unsupported, even inside an array or object. A global return (`^^`) can
+also end the calling script early. Use `^` for early returns from functions and procedures that JavaScript calls directly.
 
 ### Timeouts
 
@@ -601,6 +630,8 @@ Omitting the override or passing zero or a negative value uses the configured de
 
 The evaluator checks the deadline at the start of each loop iteration and when entering a script function or procedure.
 Time spent waiting for a host promise counts toward the deadline. The evaluator cannot interrupt a pending host operation.
+The deadline remains in effect after `evaluate()` finishes, including for unfinished `race` branches and returned
+script functions and procedures. Calling one after its deadline raises an execution timeout.
 
 ### Typed inputs and strict mode
 
@@ -642,7 +673,7 @@ the script sees the same copy through both.
 | --- | --- |
 | `script` | Original script text |
 | `type` | Inferred result `Type`; use `.toString()` for its readable form |
-| `asynchronous` | Whether the compiled script may perform an asynchronous call |
+| `asynchronous` | Whether the compiled script may perform an asynchronous operation |
 | `variables()` | Record of referenced input names and their inferred or declared types |
 | `toString()` | Compiled tree representation |
 | `evaluate(inputs?, timeout?)` | `Promise<Value>` |
@@ -755,6 +786,8 @@ For example, supply `quantity: 3n` for an integer input; `quantity: 3` supplies 
 
 The constructor throws syntax and compilation errors. Evaluation failures reject the promise returned by
 `evaluate()`, including missing inputs, type mismatches and host procedure rejections.
+For failures from [concurrent expressions](#concurrent-expressions), inspect `error.errors` when
+`error instanceof AggregateError`.
 Errors reported by the parser or type checker include a source position and an excerpt.
 Use `await` inside `try` to catch both synchronous and asynchronous errors.
 

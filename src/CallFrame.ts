@@ -2,9 +2,11 @@ import { Type } from "./Type.js";
 import type { Value } from "./Value.js";
 import type { Variable } from "./Variable.js";
 
+export class ExecutionTimeout extends Error {}
+
 export class CallFrame {
 
-	protected readonly _stop?: { deadline?: Date };
+	protected readonly _deadline?: Date;
 	protected readonly _superframe?: CallFrame;
 	protected readonly _values: Map<Variable, Value>;
 	protected readonly _types: WeakMap<object, Type[]>;
@@ -15,10 +17,10 @@ export class CallFrame {
 	) {
 		if (superframe instanceof CallFrame) {
 			this._superframe = superframe;
-			this._stop = superframe._stop;
+			this._deadline = superframe._deadline;
 		}
 		else if (superframe instanceof Date) {
-			this._stop = { deadline: superframe };
+			this._deadline = superframe;
 		}
 		this._values = new Map();
 		for (const variable of variables) {
@@ -28,15 +30,8 @@ export class CallFrame {
 	}
 
 	timer(): void {
-		const deadline = this._stop?.deadline;
-		if (deadline && new Date() > deadline) {
-			throw new Error("execution timeout");
-		}
-	}
-
-	clearTimer(): void {
-		if (this._stop) {
-			this._stop.deadline = undefined;
+		if (this._deadline && new Date() > this._deadline) {
+			throw new ExecutionTimeout("execution timeout");
 		}
 	}
 

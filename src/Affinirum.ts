@@ -18,6 +18,7 @@ import { ConstantNode } from "./node/ConstantNode.js";
 import { FunctionNode } from "./node/FunctionNode.js";
 import { TernaryNode } from "./node/TernaryNode.js";
 import { MatchNode } from "./node/MatchNode.js";
+import { ParallelNode } from "./node/ParallelNode.js";
 import { LoopNode } from "./node/LoopNode.js";
 import { JumpNode } from "./node/JumpNode.js";
 import { FinalNode, FinalValue } from "./node/FinalNode.js";
@@ -93,7 +94,7 @@ export class Affinirum {
 	}
 
 	/**
-		Returns whether evaluating the compiled script may involve an asynchronous call.
+		Returns whether evaluating the compiled script may involve an asynchronous operation.
 	*/
 	get asynchronous(): boolean {
 		return this._root.asynchronous;
@@ -154,9 +155,6 @@ export class Affinirum {
 				}
 			}
 			throw e as Error;
-		}
-		finally {
-			frame.clearTimer();
 		}
 	}
 
@@ -481,6 +479,22 @@ export class Affinirum {
 		}
 		else if (state.equals("match")) {
 			return this._match(state, scope);
+		}
+		else if (state.equals("all", "race")) {
+			const span = state.start();
+			const race = state.equals("race");
+			const subnodes: Node[] = [];
+			state.next().openBraces();
+			while (!state.next().equals("}")) {
+				subnodes.push(this._unit(state, scope));
+				if (!state.equals(",")) {
+					break;
+				}
+			}
+			state.closeBraces();
+			span.end(state);
+			state.next();
+			return new ParallelNode(span, subnodes, race);
 		}
 		else if (state.equals("while", "loop")) {
 			return this._loop(state, scope);

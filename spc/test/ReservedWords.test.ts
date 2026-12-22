@@ -3,7 +3,7 @@ import { Affinirum } from "../../src/index.js";
 describe("Reserved words", () => {
 	it("rejects reserved words and accepts non-reserved words as identifiers", async () => {
 		const reservedWords = [
-			"var", "val", "if", "then", "else", "match", "when", "while", "loop", "until", "next", "exit",
+			"var", "val", "if", "then", "else", "match", "when", "all", "race", "while", "loop", "until", "next", "exit",
 			"and", "or", "not", "true", "false", "null", "never", "any", "bool", "boolean", "time", "timestamp",
 			"f64", "float", "i64", "integer", "buffer", "string",
 		];

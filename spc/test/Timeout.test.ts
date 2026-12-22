@@ -47,11 +47,30 @@ describe("Execution timeout", () => {
 		await expect(expression.evaluate({ advance: () => Promise.resolve().then(advance) })).rejects.toThrow("execution timeout");
 	});
 
-	it("ends the deadline for a closure returned by evaluate", async () => {
+	it("keeps the deadline for a closure returned by evaluate", async () => {
 		const expression = new Affinirum(factory + "make()", { timeout: 10 });
 		const run = await expression.evaluate() as () => bigint;
-		advance();
 		expect(run()).toBe(7n);
+		advance();
+		expect(run).toThrow("execution timeout");
+	});
+
+	it("propagates a timeout through all without aggregating it", async () => {
+		const expression = new Affinirum("all { advance(), ->(){ 1 }() }", { timeout: 10, variables });
+		await expect(expression.evaluate({ advance })).rejects.toThrow("execution timeout");
+	});
+
+	it("keeps the deadline for a losing race branch after evaluation finishes", async () => {
+		const expression = new Affinirum("race { 1, { wait(); ->(){ record() }() } }", {
+			timeout: 10,
+			variables: { wait: Type.AsynchronousFunction, record: Type.SynchronousFunction },
+		});
+		const events: string[] = [];
+		const wait = () => new Promise<void>((resolve) => setTimeout(resolve, 11)).then(() => events.push("wait"));
+		const record = () => events.push("record");
+		await expect(expression.evaluate({ wait, record })).resolves.toBe(1n);
+		await jest.runAllTimersAsync();
+		expect(events).toEqual(["wait"]);
 	});
 
 	it.each(["advance()", "^^advance()"])("returns a late result from %s", async (script) => {

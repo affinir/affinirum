@@ -200,6 +200,8 @@ const tokens: [string, Type | Constant | Literal | false][] = [
 	["else", false],
 	["match", false],
 	["when", false],
+	["all", false],
+	["race", false],
 	["while", false],
 	["loop", false],
 	["until", false],

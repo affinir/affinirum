@@ -44,6 +44,14 @@ export class CallNode extends InvocationNode {
 		const functionType = this._fnode.type;
 		this._type = this.compileArguments(this._optional ? functionType.optionalFirstParameter() : functionType, this._subnodes);
 		this._subnodes.find((arg) => arg.type.isNever)?.throwError("call argument must be a value");
+		if (this._fnode instanceof ConstantNode && this._fnode.value === funcCoalesce.value) {
+			const [left, right] = this._subnodes;
+			this._type = this._optional || !right || !left.type.isOptional
+				? left.type
+				: left.type.isNull
+					? right.type
+					: Type.union(left.type.toMandatory(), right.type);
+		}
 		this._asynchronous = this._fnode.asynchronous || functionType.isAsynchronousFunction || this._subnodes.some((node) => node.asynchronous);
 		super.compile(type);
 		if (this._fnode.constant && !this._asynchronous && !functionType.isVolatileFunction &&
