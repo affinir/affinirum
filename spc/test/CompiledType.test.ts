@@ -41,32 +41,32 @@ describe("Compiled type test", () => {
 		["[0,1,2,3]", "[integer,integer,integer,integer]"],
 		["[\"0\",1,2,\"3\"]", "[string,integer,integer,string]"],
 		["[\"a\":100,\"b\":\"100\"]", "[\"a\":integer,\"b\":string]"],
-		["func  ():null { null}", "f():{null}"],
-		["func() { null}", "f():{null}"],
-		["proc() { null}", "p():{null}"],
-		["func(value) { value }", "f(any):{}"],
-		["func(n:integer) { if n<0 then { ->'negative' }; n }", "f(integer):{integer|string}"],
-		["func(x:boolean) { if x then =>'stop'; 1 }", "string|f(boolean):{integer}"],
-		["val factory=func() { proc(x:integer) { ->false } };factory", "f():{p(integer):{boolean}}"],
-		["val count=proc(n:integer) { if n==0 then 1 else count(n-1) };count", "p(integer):{}"],
-		["val f:f():{}=func() { 7};f", "f():{}"],
-		["val f:f:{any}=func() { 7};f", "f:{}"],
-		["val p:p():{any}=proc() { 7};p", "p():{}"],
-		["val p:p:{any}=proc() { 7};p", "p:{}"],
-		["func (i:float):boolean { i==0}", "f(float):{boolean}"],
-		["procedure(i:float):boolean { i==0}", "p(float):{boolean}"],
-		["val f:f(integer):{string}|null;f", "null|f(integer):{string}"],
-		["func(f:f(integer):{string|null}) { }", "f(f(integer):{null|string}):{null}"],
-		["func():string? { null}", "f():{null|string}"],
-		["func():string|null { null}", "f():{null|string}"],
-		["func():[...string|null] { [null,'text']}", "f():{[...null|string]}"],
-		["func (x:string, y:...string):[...string] { y+[x]}", "f(string,...string):{[...string]}"],
-		["func (x:integer, y:...integer):integer { ([x]+y).Length}", "f(integer,...integer):{integer}"],
-		["proc(x:integer, y:...integer):integer { ([x]+y).Length}", "p(integer,...integer):{integer}"],
-		["proc(cb:p(integer):{string?}):string? { cb(1)}", "p(p(integer):{null|string}):{null|string}"],
-		["func():p():{integer} { proc():integer { 1}}", "f():{p():{integer}}"],
-		["proc():f():{integer} { func():integer { 1}}", "p():{f():{integer}}"],
-		["proc():string? { null}()", "null|string"],
+		["->  ():null { null}", "->():null{}"],
+		["->() { null}", "->():null{}"],
+		["~>() { null}", "~>():null{}"],
+		["->(value) { value }", "->(any){}"],
+		["->(n:integer) { if n<0 then { ^'negative' }; n }", "->(integer):integer|string{}"],
+		["->(x:boolean) { if x then ^^'stop'; 1 }", "string|->(boolean):integer{}"],
+		["val factory=->() { ~>(x:integer) { ^false } };factory", "->():~>(integer):boolean{}{}"],
+		["val count=~>(n:integer) { if n==0 then 1 else count(n-1) };count", "~>(integer){}"],
+		["val f:->(){}=->() { 7};f", "->(){}"],
+		["val f:->:any{}=->() { 7};f", "->{}"],
+		["val p:~>():any{}=~>() { 7};p", "~>(){}"],
+		["val p:~>:any{}=~>() { 7};p", "~>{}"],
+		["-> (i:float):boolean { i==0}", "->(float):boolean{}"],
+		["~>(i:float):boolean { i==0}", "~>(float):boolean{}"],
+		["val f:->(integer):string{}|null;f", "null|->(integer):string{}"],
+		["->(f:->(integer):string|null{}) { }", "->(->(integer):null|string{}):null{}"],
+		["->():string? { null}", "->():null|string{}"],
+		["->():string|null { null}", "->():null|string{}"],
+		["->():[...string|null] { [null,'text']}", "->():[...null|string]{}"],
+		["-> (x:string, y:...string):[...string] { y+[x]}", "->(string,...string):[...string]{}"],
+		["-> (x:integer, y:...integer):integer { ([x]+y).Length}", "->(integer,...integer):integer{}"],
+		["~>(x:integer, y:...integer):integer { ([x]+y).Length}", "~>(integer,...integer):integer{}"],
+		["~>(cb:~>(integer):string?{}):string? { cb(1)}", "~>(~>(integer):null|string{}):null|string{}"],
+		["->():~>():integer{} { ~>():integer { 1}}", "->():~>():integer{}{}"],
+		["~>():->():integer{} { ->():integer { 1}}", "~>():->():integer{}{}"],
+		["~>():string? { null}()", "null|string"],
 		["var a:[integer, integer] = [0,1];a", "[integer,integer]"],
 		["val a:[[integer,integer],[integer,integer]] = [[0,1],[2,3]];a", "[[integer,integer],[integer,integer]]"],
 		["var o:['a':integer,'b':string] = ['a':0,'b':'1'];o", "[\"a\":integer,\"b\":string]"],
@@ -106,10 +106,10 @@ describe("Compiled type test", () => {
 		const expression = new Affinirum(`(value:${type})`, { variables: { value: Type.Any } });
 		expect(expression.type.equals(type)).toBe(true);
 	});
-	it("accepts a function literal in a binding of type p:{}", () => {
-		const script = new Affinirum("val f:p:{}=function() { 1};f");
+	it("accepts a function literal in a binding of type ~>{}", () => {
+		const script = new Affinirum("val f:~>{}=->() { 1};f");
 		expect(script.type.equals(Type.Function)).toBe(true);
-		expect(script.type.toString()).toBe("p:{}");
+		expect(script.type.toString()).toBe("~>{}");
 	});
 	it.each(["a\"b", "a\\b", "a\\\"b", "trailing\\"])("round-trips the record key %s", (key) => {
 		const type = Type.objectType([[key, Type.String]]);
@@ -117,7 +117,7 @@ describe("Compiled type test", () => {
 		expect(expression.type.equals(type)).toBe(true);
 	});
 	it("parses unions after composite and grouped types", () => {
-		const script = new Affinirum("func(value:(float|string)|[...float|string]|['a':integer]|f():{integer}|boolean):(null|[...float|string]|float|string) { null}");
+		const script = new Affinirum("->(value:(float|string)|[...float|string]|['a':integer]|->():integer{}|boolean):(null|[...float|string]|float|string) { null}");
 		const valueType = Type.union(Type.Float, Type.String);
 		const arrayType = Type.arrayType(valueType);
 		const type = Type.functionType([
@@ -133,20 +133,20 @@ describe("Compiled type test", () => {
 		expect(reparsed.equals(type)).toBe(true);
 	});
 	it.each([
-		"func():any { 1",
-		"func() { null",
-		"val f:f():{integer=func():integer { 1};f",
-		"val f:f():{any|null;f",
-		"val f:p:{any;f",
+		"->():any { 1",
+		"->() { null",
+		"val f:->():integer{=->():integer { 1};f",
+		"val f:->():any|null{;f",
+		"val f:~>{;f",
 	])("requires a closing brace in %s", (source) => {
 		expect(() => new Affinirum(source)).toThrow(/missing closing braces/);
 	});
 	it.each<[string, RegExp]>([
-		["val f:f([],...):{integer}|null;f", /missing type name/],
-		["val f:f(...):{integer}|null;f", /missing type name/],
-		["func(value:) { value}", /missing type name/],
-		["val f:f():{integer|}|null;f", /missing type name/],
-		["val f:f(integer):{...}|null;f", /missing type name/],
+		["val f:->([],...):integer{}|null;f", /missing type name/],
+		["val f:->(...):integer{}|null;f", /missing type name/],
+		["->(value:) { value}", /missing type name/],
+		["val f:->():integer|{}|null;f", /missing type name/],
+		["val f:->(integer):...{}|null;f", /missing type name/],
 	])("rejects a malformed type annotation in %s", (source, error) => {
 		expect(() => new Affinirum(source)).toThrow(error);
 	});
@@ -155,7 +155,7 @@ describe("Compiled type test", () => {
 		[":any", Type.Any],
 		["", Type.Integer],
 	])("parses a function body and early return with annotation %s", async (annotation, returnType) => {
-		const expression = new Affinirum(`func(a:integer)${annotation} { if a<0 then {->0};val doubled=a*2;doubled}`);
+		const expression = new Affinirum(`->(a:integer)${annotation} { if a<0 then {^0};val doubled=a*2;doubled}`);
 		expect(expression.type.equals(Type.functionType([[returnType, [Type.Integer]]]))).toBe(true);
 		const double = await expression.evaluate() as (value: bigint) => bigint;
 		expect(double(-1n)).toBe(0n);
@@ -166,30 +166,34 @@ describe("Compiled type test", () => {
 		[":any", Type.Any],
 		["", Type.Integer],
 	])("parses a procedure body and early return with annotation %s", async (annotation, returnType) => {
-		const expression = new Affinirum(`proc(a:integer)${annotation} { if a<0 then {->0};val doubled=a*2;doubled}`);
+		const expression = new Affinirum(`~>(a:integer)${annotation} { if a<0 then {^0};val doubled=a*2;doubled}`);
 		expect(expression.type.equals(Type.functionType([[returnType, [Type.Integer], { asynchronous: true }]]))).toBe(true);
 		const double = await expression.evaluate() as (value: bigint) => Promise<bigint>;
 		await expect(double(-1n)).resolves.toBe(0n);
 		await expect(double(3n)).resolves.toBe(6n);
 	});
-	it.each(["func() {}", "func():null {}"])("allows an empty function body in %s", async (source) => {
+	it.each(["->() {}", "->():null {}"])("allows an empty function body in %s", async (source) => {
 		const empty = await new Affinirum(source).evaluate() as () => unknown;
 		expect(empty()).toBeUndefined();
 	});
 	it.each<[string, RegExp]>([
-		["func():integer 1", /missing opening braces/],
-		["func() 1", /missing opening braces/],
-		["func(): { 1}", /missing type name/],
+		["->():integer 1", /missing opening braces/],
+		["->() 1", /missing opening braces/],
+		["->(): { 1}", /missing type name/],
 	])("rejects an invalid function header in %s", (source, error) => {
 		expect(() => new Affinirum(source)).toThrow(error);
 	});
 	it.each<[string, RegExp]>([
-		["f(integer){}", /missing colon separator/],
-		["p(){}", /missing colon separator/],
-		["f():integer", /missing opening braces/],
-		["p:string", /missing opening braces/],
-		["f{}", /missing colon separator/],
-		["p{(string):integer}", /missing colon separator/],
+		["->(integer)string{}", /missing opening braces/],
+		["~>():{}", /missing type name/],
+		["->():integer", /missing opening braces/],
+		["~>:string", /missing opening braces/],
+		["->", /missing opening braces/],
+		["~>", /missing opening braces/],
+		["->(string):integer{1}", /missing closing braces/],
+		["~>{(string):integer}", /missing closing braces/],
+		["f:{}", /missing type name/],
+		["p():{integer}", /missing type name/],
 		["{}", /missing type name/],
 		["{:}", /missing type name/],
 		["{~:}", /missing type name/],
@@ -204,10 +208,10 @@ describe("Compiled type test", () => {
 	it("rejects a bare parameter list and result type", () => {
 		expect(() => new Affinirum("(value:(integer):integer)", { variables: { value: Type.Any } })).toThrow();
 	});
-	it("requires a declaration keyword in a function literal", () => {
+	it("requires an arrow in a function literal", () => {
 		expect(() => new Affinirum("(a:integer):integer { a }")).toThrow();
 	});
-	it.each(["f:{}", "p:{}"])("rejects %s in expression position", (annotation) => {
+	it.each(["->{}", "~>{}"])("rejects %s in expression position", (annotation) => {
 		expect(() => new Affinirum(annotation)).toThrow();
 	});
 	it("parses pure constant expression and tests return type", () => {
@@ -218,7 +222,7 @@ describe("Compiled type test", () => {
 		"val a:[float]=[];a",
 		"val a:[integer,integer]=[1];a",
 		"val x:[]=[]; val y:[integer]=x; y",
-		"(func(a:[integer,integer]):integer { 0})([1])",
+		"(->(a:[integer,integer]):integer { 0})([1])",
 		"val o:['a':integer]=[:];o",
 	])("rejects missing required entries in %s", (script) => {
 		expect(() => new Affinirum(script)).toThrow();
@@ -230,42 +234,42 @@ describe("Compiled type test", () => {
 		["integer?", Type.OptionalInteger],
 		["[]?", Type.OptionalArray],
 		["[:]?", Type.OptionalObject],
-		["f:{}?", Type.SynchronousFunction.toOptional()],
-		["p:{}?", Type.OptionalFunction],
+		["->{}?", Type.SynchronousFunction.toOptional()],
+		["~>{}?", Type.OptionalFunction],
 		["(integer|string)?", Type.union(Type.Integer, Type.String, Type.Null)],
 		["[...integer]?", Type.arrayType(Type.Integer).toOptional()],
 		["[...:string]?", Type.objectType(Type.String).toOptional()],
 		["[integer,string]?", Type.arrayType([Type.Integer, Type.String]).toOptional()],
 		["[\"a\":string]?", Type.objectType([["a", Type.String]]).toOptional()],
-		["f():{integer}?", Type.functionType([[Type.Integer, []]]).toOptional()],
-		["f():{integer?}", Type.functionType([[Type.OptionalInteger, []]])],
-		["p():{integer}?", Type.functionType([[Type.Integer, [], { asynchronous: true }]]).toOptional()],
-		["p():{integer?}", Type.functionType([[Type.OptionalInteger, [], { asynchronous: true }]])],
+		["->():integer{}?", Type.functionType([[Type.Integer, []]]).toOptional()],
+		["->():integer?{}", Type.functionType([[Type.OptionalInteger, []]])],
+		["~>():integer{}?", Type.functionType([[Type.Integer, [], { asynchronous: true }]]).toOptional()],
+		["~>():integer?{}", Type.functionType([[Type.OptionalInteger, [], { asynchronous: true }]])],
 		["integer|[]?", Type.union(Type.Integer, Type.OptionalArray)],
 		["any?", Type.Any],
 	])("parses optional types in %s", (annotation, expected) => {
 		const expression = new Affinirum(`(value:${annotation})`, { variables: { value: Type.Any } });
 		expect(expression.type.equals(expected)).toBe(true);
 	});
-	it.each(["[]?", "[:]?", "f:{}?", "p:{}?", "(integer|string)?"])("accepts null for %s", async (annotation) => {
+	it.each(["[]?", "[:]?", "->{}?", "~>{}?", "(integer|string)?"])("accepts null for %s", async (annotation) => {
 		expect(await new Affinirum(`val value:${annotation}=null;value`).evaluate()).toBeUndefined();
 	});
 	it.each(["null?", "never?", "(null)?", "(never)?"])("rejects the invalid optional type %s", (annotation) => {
 		expect(() => new Affinirum(`(value:${annotation})`)).toThrow(/optional suffix is invalid/);
 	});
 	it("rejects an empty block for a function declared to return integer", () => {
-		expect(() => new Affinirum("val f=func():integer { }; f()"))
+		expect(() => new Affinirum("val f=->():integer { }; f()"))
 			.toThrow(/type null mismatch with expected type integer/);
 	});
-	it.each(["proc():integer { ->'text' }", "procedure():integer { }"])("rejects an incompatible procedure result in %s", (source) => {
+	it.each(["~>():integer { ^'text' }", "~>():integer { }"])("rejects an incompatible procedure result in %s", (source) => {
 		expect(() => new Affinirum(source)).toThrow(/mismatch with expected type integer/);
 	});
-	it.each(["7", "->7", "['a':7]", "->['a':7]"])("rejects %s as the result of a function returning null", (body) => {
-		expect(() => new Affinirum(`(func():null { ${body}})()`))
+	it.each(["7", "^7", "['a':7]", "^['a':7]"])("rejects %s as the result of a function returning null", (body) => {
+		expect(() => new Affinirum(`(->():null { ${body}})()`))
 			.toThrow(/mismatch with expected type null/);
 	});
-	it.each(["null", "->null"])("accepts %s as the result of a function returning null", async (body) => {
-		expect(await new Affinirum(`(func():null { ${body}})()`).evaluate()).toBeUndefined();
+	it.each(["null", "^null"])("accepts %s as the result of a function returning null", async (body) => {
+		expect(await new Affinirum(`(->():null { ${body}})()`).evaluate()).toBeUndefined();
 	});
 	it("infers float when adding an integer and a float", () => {
 		const script = new Affinirum("a + b", { variables: { a: Type.Integer, b: Type.Float } });
@@ -296,10 +300,10 @@ describe("Function overload types", () => {
 	]);
 
 	it.each<[string, Type]>([
-		["f():{i64|string}", Type.functionType([[Type.union(Type.Integer, Type.String), []]])],
-		["f():{i64}|string", Type.union(Type.functionType([[Type.Integer, []]]), Type.String)],
-		["f():{f(integer):{string}&f(string):{integer}}", Type.functionType([[overloaded, []]])],
-		["p:{f():{}|string}", Type.functionType([
+		["->():i64|string{}", Type.functionType([[Type.union(Type.Integer, Type.String), []]])],
+		["->():i64{}|string", Type.union(Type.functionType([[Type.Integer, []]]), Type.String)],
+		["->():->(integer):string{}&->(string):integer{}{}", Type.functionType([[overloaded, []]])],
+		["~>:->(){}|string{}", Type.functionType([
 			[Type.union(Type.functionType([[Type.Any, []]]), Type.String), [], { variadic: true, asynchronous: true }],
 		])],
 	])("delimits the return type in %s", (annotation, expected) => {
@@ -310,24 +314,24 @@ describe("Function overload types", () => {
 	});
 
 	it.each<[string, Type]>([
-		["f(string):{i64}&f:{}", Type.Integer],
-		["f:{}&f(string):{i64}", Type.Any],
+		["->(string):i64{}&->{}", Type.Integer],
+		["->{}&->(string):i64{}", Type.Any],
 	])("keeps the first matching overload for %s", (annotation, expected) => {
 		const expression = new Affinirum(`val f:${annotation} = host; f('a')`, { variables: { host: Type.Any } });
 		expect(expression.type.equals(expected)).toBe(true);
 	});
 
 	it.each([
-		"f(integer):{string}&f(string):{integer}|null",
-		"null|f(integer):{string}&f(string):{integer}",
-		"(f(integer):{string}&f(string):{integer})?",
+		"->(integer):string{}&->(string):integer{}|null",
+		"null|->(integer):string{}&->(string):integer{}",
+		"(->(integer):string{}&->(string):integer{})?",
 	])("parses overload and union precedence in %s", (annotation) => {
 		const expression = new Affinirum(`(value:${annotation})`, { variables: { value: Type.Any } });
 		expect(expression.type.equals(overloaded.toOptional())).toBe(true);
 	});
 
 	it("binds an overload to the adjacent union member", () => {
-		const expression = new Affinirum("(value:f(integer):{string}|f(string):{integer}&f():{boolean})", {
+		const expression = new Affinirum("(value:->(integer):string{}|->(string):integer{}&->():boolean{})", {
 			variables: { value: Type.Any },
 		});
 		const expected = Type.union(first, Type.functionType([
@@ -338,7 +342,7 @@ describe("Function overload types", () => {
 	});
 
 	it("merges signatures from a grouped overload", () => {
-		const expression = new Affinirum("(value:(f(integer):{string}&f(string):{integer})&f():{boolean})", {
+		const expression = new Affinirum("(value:(->(integer):string{}&->(string):integer{})&->():boolean{})", {
 			variables: { value: Type.Any },
 		});
 		const expected = Type.functionType([
@@ -363,7 +367,7 @@ describe("Function overload types", () => {
 	});
 
 	it("calls each parsed overload through a declared variable", async () => {
-		const expression = new Affinirum("val f:f(integer):{string}&f(string):{integer}=host;[f(1),f('text')]", {
+		const expression = new Affinirum("val f:->(integer):string{}&->(string):integer{}=host;[f(1),f('text')]", {
 			variables: { host: overloaded },
 		});
 		expect(await expression.evaluate({
@@ -371,15 +375,15 @@ describe("Function overload types", () => {
 		})).toEqual(["text", 1n]);
 	});
 
-	it.each(["integer", "p:{}?"])("points to the invalid overload operand %s after &", (operand) => {
-		const source = `(value:f:{} & ${operand})`;
+	it.each(["integer", "~>{}?"])("points to the invalid overload operand %s after &", (operand) => {
+		const source = `(value:->{} & ${operand})`;
 		expect(() => new Affinirum(source, { variables: { value: Type.Any } }))
 			.toThrow(`missing function types at position ${source.lastIndexOf(operand)}:`);
 	});
 
 	it.each([
-		"f:{}?&p:{}",
-		`(${first}|${second})&p:{}`,
+		"->{}?&~>{}",
+		`(${first}|${second})&~>{}`,
 	])("rejects a non-function overload operand in %s", (annotation) => {
 		expect(() => new Affinirum(`(value:${annotation})`, { variables: { value: Type.Any } })).toThrow();
 	});

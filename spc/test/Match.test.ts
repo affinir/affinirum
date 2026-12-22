@@ -11,7 +11,7 @@ describe("Match expressions", () => {
 	it("evaluates the subject once and stops at the first matching key", async () => {
 		const expression = new Affinirum(`
 			var log = "";
-			val mark = func(tag:string, n:integer):integer { log += tag; n };
+			val mark = ->(tag:string, n:integer):integer { log += tag; n };
 			val value = match mark("s", 2)
 				when mark("a", 1) then { mark("x", 0) }
 				when mark("b", 2) then { mark("y", 7) }
@@ -66,8 +66,8 @@ describe("Match expressions", () => {
 
 	it("allows a selected arm to return from its enclosing function", async () => {
 		const expression = new Affinirum(`
-			val adjust = func(n:integer):integer {
-				match(n) when 0 then { -> 10 };
+			val adjust = ->(n:integer):integer {
+				match(n) when 0 then { ^ 10 };
 				n + 1
 			};
 			[adjust(0), adjust(2)]

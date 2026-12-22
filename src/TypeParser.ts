@@ -90,8 +90,8 @@ export class TypeParser {
 				? Type.objectType(valTypes)
 				: Type.arrayType(valTypes.map(([, v]) => v));
 		}
-		else if (state.equals("f", "p")) { // function or procedure type
-			const asynchronous = state.equals("p");
+		else if (state.equals("->", "~>")) { // function or procedure type
+			const asynchronous = state.equals("~>");
 			const argTypes: Type[] = [];
 			let variadic = false;
 			if (state.next().equals("(")) {
@@ -112,10 +112,9 @@ export class TypeParser {
 			else {
 				variadic = true;
 			}
-			state.assertColon();
-			state.next().openBraces();
-			const retType = state.next().equals("}") ? Type.Any : this.parse(state);
-			state.closeBraces();
+			const retType = state.equals(":") ? this.parse(state.next()) : Type.Any;
+			state.openBraces();
+			state.next().closeBraces();
 			state.next();
 			if (variadic && !argTypes.length && retType.isAny) {
 				return asynchronous ? Type.AsynchronousFunction : Type.SynchronousFunction;

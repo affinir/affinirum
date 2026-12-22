@@ -52,7 +52,7 @@ describe("Prototype property test", () => {
 	});
 
 	it("safely composes objects containing prototype property names", async () => {
-		const expression = new Affinirum("keys.Compose(func(acc:[:], key:string):string { key})");
+		const expression = new Affinirum("keys.Compose(->(acc:[:], key:string):string { key})");
 		const result = await expression.evaluate({ keys: ["__proto__", "constructor", "prototype"] }) as ObjectValue;
 		expect(Object.getPrototypeOf(result)).toBeNull();
 		expect(result["__proto__"] as string).toBe("__proto__");

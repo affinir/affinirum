@@ -160,15 +160,15 @@ export class FunctionSignature {
 	}
 
 	toString(): string {
-		const marker = this._isAsynchronous ? "p" : "f";
-		const retType = this._retType.isAny ? "" : this._retType.toString();
+		const marker = this._isAsynchronous ? "~>" : "->";
+		const retType = this._retType.isAny ? "" : `:${this._retType}`;
 		if (this.isGeneric) {
-			return `${marker}:{${retType}}`;
+			return `${marker}${retType}{}`;
 		}
 		const argTypes = this._argTypes.map((type, ix) =>
 			this._isVariadic && ix === this.arity - 1 ? `...${type.arrayAtomValType()}` : type.toString()
 		).join(",");
-		return `${marker}(${argTypes}):{${retType}}`;
+		return `${marker}(${argTypes})${retType}{}`;
 	}
 
 }

@@ -78,9 +78,9 @@ describe("Value normalization test", () => {
 
 	it.each([
 		"f()",
-		"=>f()",
-		"val g=func():[] { f()};g()",
-		"val g=func():[] { ->f()};g()",
+		"^^f()",
+		"val g=->():[] { f()};g()",
+		"val g=->():[] { ^f()};g()",
 	])("returns trusted immutable function results in %s", async (script) => {
 		const expression = new Affinirum(script, {
 			strict: true,
@@ -91,20 +91,20 @@ describe("Value normalization test", () => {
 		expect(await expression.evaluate({ f: () => result })).toBe(result);
 	});
 
-	it.each(["f()", "=>f()"])("returns undefined for a null host result in %s", async (script) => {
+	it.each(["f()", "^^f()"])("returns undefined for a null host result in %s", async (script) => {
 		const expression = new Affinirum(script, { variables: { f: Type.functionType([[Type.Null, []]]) } });
 		expect(await expression.evaluate({ f: () => null })).toBeUndefined();
 	});
 
 	it("accepts valid i64 arguments when JavaScript invokes a script function", async () => {
-		const func = await new Affinirum("func(value:integer):integer { value/2}").evaluate() as (value: bigint) => bigint;
+		const func = await new Affinirum("->(value:integer):integer { value/2}").evaluate() as (value: bigint) => bigint;
 		expect(func(0n)).toBe(0n);
 		expect(func(0x7FFFFFFFFFFFFFFFn)).toBe(0x3FFFFFFFFFFFFFFFn);
 		expect(func(-0x8000000000000000n)).toBe(-0x4000000000000000n);
 	});
 
 	it("accepts valid immutable composite arguments without rewriting them", async () => {
-		const func = await new Affinirum("func(values:[]):float { values.Reduce(func(total:float,item:integer):float { total+item},0.0)}").evaluate() as (values: Value[]) => number;
+		const func = await new Affinirum("->(values:[]):float { values.Reduce(->(total:float,item:integer):float { total+item},0.0)}").evaluate() as (values: Value[]) => number;
 		const values = [1n, 2n];
 		Object.freeze(values);
 		expect(func(values)).toBe(3);
@@ -113,9 +113,9 @@ describe("Value normalization test", () => {
 
 	it.each([
 		"f().Length",
-		"val g=func():[] { f()};g().Length",
-		"val g=func():[] { ->f()};g().Length",
-		"f().Derive(func(value:integer,index:integer,values:[]):integer { values.Length}).Length",
+		"val g=->():[] { f()};g().Length",
+		"val g=->():[] { ^f()};g().Length",
+		"f().Derive(->(value:integer,index:integer,values:[]):integer { values.Length}).Length",
 	])("uses trusted immutable function results without rewriting them in %s", async (script) => {
 		const values = [1n, 2n];
 		Object.freeze(values);
@@ -124,8 +124,8 @@ describe("Value normalization test", () => {
 	});
 
 	it.each([
-		"val f=func(x:integer):integer { x+1};f(value)<0",
-		"val f=func(x:integer):integer { ->x+1};f(value)<0",
+		"val f=->(x:integer):integer { x+1};f(value)<0",
+		"val f=->(x:integer):integer { ^x+1};f(value)<0",
 	])("wraps integer arithmetic before consuming function results in %s", async (script) => {
 		const expression = new Affinirum(script);
 		expect(await expression.evaluate({ value: 0x7FFFFFFFFFFFFFFFn })).toBe(true);

@@ -9,7 +9,7 @@ Affinirum runs in browsers and Node.js with an ES2022 runtime. The package provi
 - Parses once and evaluates repeatedly with different inputs.
 - Infers types and folds constant expressions during compilation.
 - Allows declarations of fixed and reassignable variables, and indexed array or object updates.
-- Provides typed synchronous and asynchronous functions, callbacks, and supports variadic parameters.
+- Supports typed synchronous functions, asynchronous procedures, callbacks, and variadic parameters.
 
 ## Contents
 
@@ -131,8 +131,8 @@ A read or assignment expression can have a more specific type than the binding. 
 
 Bindings declared inside a block are local to that block. Names must start with an ASCII letter, `$`, or `_`,
 followed by any combination of those characters and digits, such as `x`, `_a1$`, or `abc25`.
-Language keywords, including `var`, `val`, `func`, `function`, `proc`, `procedure`, `if`, `then`, `else`, `match`, `when`,
-`while`, `loop`, `until`, `next`, and `exit`, are reserved, as are type names and their aliases.
+Language keywords, including `var`, `val`, `if`, `then`, `else`, `match`, `when`, `while`, `loop`, `until`, `next`, and
+`exit`, are reserved, as are type names and their aliases.
 
 Built-in methods that transform arrays or objects produce replacement values while preserving their inputs.
 Concatenation follows the same rule.
@@ -206,7 +206,7 @@ and `else` is omitted, the result is `null`. In the example below, the two integ
 implicit `null` give the `match` expression type `integer?`.
 
 ```text
-val retryDelay = func(status:integer):integer? {
+val retryDelay = ->(status:integer):integer? {
     match status when 429 then 60 when 503 then 10
 };
 [retryDelay(503), retryDelay(404)] // [10, null]
@@ -258,32 +258,29 @@ The inferred result type includes `null` even when the loop has no precondition.
 
 ### Functions and returns
 
-Define a synchronous function with `func(name: type, ...): return-type { ... }` or an asynchronous procedure
-with `proc(name: type, ...): return-type { ... }`. The long forms are `function` and `procedure`.
-Both can return values and require braces around the body.
-Braces containing a parenthesized expression, such as `{(value)}`, are ordinary code blocks.
-The last expression supplies the function's result. Use `-> value` to return early from the current function,
-or `=> value` to finish the entire script.
+Use `->` to define a synchronous function and `~>` to define an asynchronous procedure.
+Both require a parameter list in parentheses and a body in braces. The last expression supplies the result.
+Use `^ value` to return early from the current function or procedure. Use `^^ value` to finish the entire script.
 
-When you omit the return type, the compiler combines the types of the last expression and any local `->` returns.
+When you omit the return type, the compiler combines the types of the last expression and any local `^` returns.
 Use `:any` to keep the result unrestricted. For recursive calls, specify a return type if the body needs a more
 precise type than `any`.
 
 ```text
-val absolute = func(value: integer) {
-    if value < 0 then -> -value;
+val absolute = ->(value: integer) {
+    if value < 0 then ^ -value;
     value
 };
 absolute(-5) // 5
 ```
 
-A return annotation can be a union, as in `func(value: integer): integer | string { value }`.
+A return annotation can be a union, as in `->(value: integer): integer | string { value }`.
 
 The compiler treats a call to a procedure as asynchronous even when its body contains only synchronous calls.
 A function can create or return a procedure. Only a procedure or the top-level script can call a procedure.
 
 ```text
-val getPrice = proc(id: integer): float {
+val getPrice = ~>(id: integer): float {
     lookup(id)
 };
 getPrice(42)
@@ -299,8 +296,8 @@ an array. Use `...integer` for integer arguments and `...any` for arguments of a
 In a function literal, `values: ...` is shorthand for `values: ...any`; function types require the explicit `...any`.
 
 ```text
-val sum = func(values: ...integer): integer {
-    values.Reduce(func(total: integer, item: integer): integer { total + item}, 0)
+val sum = ->(values: ...integer): integer {
+    values.Reduce(->(total: integer, item: integer): integer { total + item }, 0)
 };
 sum(1, 2, 3) // 6
 ```
@@ -308,10 +305,10 @@ sum(1, 2, 3) // 6
 Built-in variadic functions accept individual arguments of their declared type. For example, use
 `Integer.Sum(1, 2, 3)`; `Integer.Sum([1, 2, 3])` is invalid. Use `Reduce` to aggregate an existing array, as above.
 
-Use the global return operator `=>value` to finish the entire script evaluation, including from inside a function or callback:
+A global return inside a callback, function, or procedure also ends the calling script.
 
 ```text
-val stop = func(): integer { =>42 };
+val stop = ->(): integer { ^^ 42 };
 stop();
 0 // The script returns 42 before reaching this expression.
 ```
@@ -378,8 +375,8 @@ Callbacks can transform arrays in successive steps:
 
 ```text
 val values = [1, 2, 3];
-values.Derive(func(item: integer): integer { item * 2 })
-      .Filter(func(item: integer): boolean { item > 3 }) // [4,6]
+values.Derive(->(item: integer): integer { item * 2 })
+      .Filter(->(item: integer): boolean { item > 3 }) // [4,6]
 ```
 
 After a dot, a built-in method name takes precedence over an object property with the same name.
@@ -404,44 +401,52 @@ Each `?.` applies to one step, so use it at each step that can receive `null`, a
 | `[]` | A sequence whose items can have any type |
 | `[:]` | Named properties whose values can have any type |
 | `any` | A type that accepts any value |
-| `f:{}` | Synchronous function with unspecified parameters and an `any` result |
-| `p:{}` | Function or procedure with unspecified parameters and an `any` result, called asynchronously |
-| `f:{integer}` | Function with unspecified parameters returning an integer |
-| `p:{integer}` | Procedure with unspecified parameters returning an integer |
-| `f():{}` | Function taking no arguments and returning `any` |
-| `p():{}` | Procedure taking no arguments and returning `any` |
-| `f(integer):{string}` | Synchronous function taking an integer and returning a string |
-| `p(integer):{string}` | Asynchronous procedure taking an integer and returning a string |
+| `->{}` | Synchronous function with unspecified parameters and an `any` result |
+| `~>{}` | Function or procedure with unspecified parameters and an `any` result, called asynchronously |
+| `->:integer{}` | Function with unspecified parameters returning an integer |
+| `~>:integer{}` | Procedure with unspecified parameters returning an integer |
+| `->(){}` | Function taking no arguments and returning `any` |
+| `~>(){}` | Procedure taking no arguments and returning `any` |
+| `->(integer):string{}` | Synchronous function taking an integer and returning a string |
+| `~>(integer):string{}` | Asynchronous procedure taking an integer and returning a string |
 | `integer?` | An integer or `null` |
 | `integer \| string` | Union of types |
 
 Append `?` to a named, array, object, function, or parenthesized type to include `null`. For example, `[]?`, `[:]?`,
-`p:{}?`, and `(integer | string)?` are optional types. The suffix is invalid on `null` and `never`, including when
-parenthesized. `f():{integer}?` is a nullable function, and `f():{integer?}` is a function with a nullable result.
+`~>{}?`, and `(integer | string)?` are optional types. The suffix is invalid on `null` and `never`, including when
+parenthesized. `->():integer{}?` is a nullable function, and `->():integer?{}` is a function with a nullable result.
 
-Parentheses group types, as in `(integer | string)`. Write a function type as `f(parameter-types):{return-type}`
-or a procedure type as `p(parameter-types):{return-type}`. The letters `f` and `p` remain available as variable names.
+Write a function type as `->(parameter-types):return-type{}` and a procedure type as `~>(parameter-types):return-type{}`.
+The type lists only the parameter types and ends with an empty pair of braces. The definition names the parameters
+and puts the body inside the braces.
+
+```text
+val size: ->(string):integer{} = ->(text: string) { text.Length };
+val load: ~>():buffer{} = ~>() { `01ff` };
+[size('abc'), load().Length] // [3,2]
+```
 
 Omit the parentheses to leave the parameters unspecified. The compiler then accepts any number of arguments
-and still checks the return type. For example, `f:{i64}` can describe a function with any parameter list,
-while `f():{i64}` requires zero arguments. Empty result braces mean `any`, so `p():{}` and `p():{any}` are equivalent.
-Use `p():{null}` for a procedure that takes no arguments and returns no value.
+and still checks the return type. For example, `->:i64{}` can describe a function with any parameter list,
+while `->():i64{}` requires zero arguments. In a type, omitting the result means `any`, so `~>(){}` and
+`~>():any{}` are equivalent. Use `~>():null{}` for a procedure that takes no arguments and returns no value.
 
-Use `f:{}` when a callback must be synchronous. Use `p:{}` to accept both functions and procedures.
-The compiler treats every call through `p:{}` as asynchronous, even when the supplied callback is a function.
+Use `->{}` when a callback must be synchronous. Use `~>{}` to accept both functions and procedures.
+The compiler treats every call through `~>{}` as asynchronous, even when the supplied callback is a function.
 
-The closing `}` marks the end of a function type. `f(integer):{string | null}` describes a function that can
-return `null`, while `f(integer):{string} | null` describes a function or `null`. In `f():{[...string | null]}`,
+The trailing `{}` marks the end of a function type. `->(integer):string | null{}` describes a function that can
+return `null`, while `->(integer):string{} | null` describes a function or `null`. In `->():[...string | null]{}`,
 the brackets enclose the union of array item types.
 
-Combine function types with `&` to declare overloads, as in `f(integer):{string}&f(string):{integer}`.
-Inside the result braces, `&` combines the signatures of the returned function, as in `f():{f(integer):{string}&f(string):{integer}}`.
-Place a generic fallback last. For example, `f(string):{integer}&f:{}` gives a string argument an integer result.
-If any signature uses `p`, the compiler treats every call as asynchronous. For example, both the integer and string
-overloads of `p(integer):{float}&f(string):{float}` require an asynchronous call.
+Combine function types with `&` to declare overloads, as in `->(integer):string{}&->(string):integer{}`.
+To return an overloaded function, put the overloads before the outer `{}`, as in
+`->():(->(integer):string{} & ->(string):integer{}){}`.
+Place a generic fallback last. For example, `->(string):integer{}&->{}` gives a string argument an integer result.
+If any signature uses `~>`, the compiler treats every call as asynchronous. For example, both the integer and string
+overloads of `~>(integer):float{}&->(string):float{}` require an asynchronous call.
 A call must match one of the signatures. In type expressions, `?` binds more tightly than `&`, and `&` binds
 more tightly than `|`. Group an overloaded type before `?` to make the whole function nullable, as in
-`(f(integer):{string}&f(string):{integer})?`. Overload operands must be function types.
+`(->(integer):string{}&->(string):integer{})?`. Overload operands must be function types.
 
 Type checking is intentionally permissive. See [Detailed type rules](#detailed-type-rules) for structural types,
 callback compatibility, and variadic signatures.
@@ -460,8 +465,8 @@ The parentheses are required and enclose the entire expression being checked: `(
 Write `(value:integer | string)` to cast to a union, and `(value:boolean) | other` for Boolean OR after a cast.
 Inside a call, a cast needs its own parentheses, as in `f((value:integer))`.
 
-Casts reject operands of type `never`, which cannot produce a value. Write `->(value:integer)` to check a value before
-returning it; `(->value:integer)` is invalid.
+Casts reject operands of type `never`, which cannot produce a value. Write `^(value:integer)` to check a value before
+returning it. The cast `(^value:integer)` is invalid.
 
 #### Array, object, and variadic types
 
@@ -502,8 +507,8 @@ Argument lists, fixed parameter lists, array or object entry lists, and tuple or
 A variadic parameter must be last, without a trailing comma. Uniform array and object types close immediately after
 their item or value type; tuple or record prefixes with uniform tails are not supported.
 
-A final variadic parameter collects zero or more arguments into an array. `f(...integer):{null}` is the function
-type, and `func(a: ...integer):null {}` is a function value of that type. Each collected argument must be an integer,
+A final variadic parameter collects zero or more arguments into an array. `->(...integer):null{}` is the function
+type, and `->(a: ...integer):null {}` is a function value of that type. Each collected argument must be an integer,
 and `a` has type `[...integer]` inside the function.
 
 ### Operators and precedence
@@ -585,7 +590,7 @@ name on these objects. A non-callable property such as `['then': 123]` is safe.
 **Returned functions and procedures.** You can evaluate the same compiled expression concurrently.
 JavaScript can call a returned script function or procedure directly. Passing it into another evaluation is
 unsupported, even inside an array or object. It retains its original scope, so the new evaluation's timeout
-does not apply to its body. A global return (`=>`) can also end the calling script early. Use `->` for early
+does not apply to its body. A global return (`^^`) can also end the calling script early. Use `^` for early
 returns from functions and procedures that JavaScript calls directly.
 
 ### Timeouts
@@ -625,7 +630,7 @@ console.log(await expression.evaluate({ price: 12.5, quantity: 3n })); // 37.5
   type compatibility rules.
 - Non-strict mode allows implicit inputs. An implicit input starts at `any` and accumulates the union of the types expected
   at its uses. This includes uses in skipped branches, skipped loop bodies, and functions that are never called.
-  An unconstrained use contributes no type information. A call to an implicit input defaults to `f:{}` unless
+  An unconstrained use contributes no type information. A call to an implicit input defaults to `->{}` unless
   an earlier use supplied a callable type. Declare host procedures explicitly.
 
 Every referenced input must be supplied as an own property of the object passed to `evaluate`, even if its value is `undefined`.
@@ -705,7 +710,7 @@ const identityType = Type.functionType([
 ]);
 ```
 
-The equivalent script type is `f(integer):{integer}&f(string):{string}`.
+The equivalent script type is `->(integer):integer{}&->(string):string{}`.
 
 Set `asynchronous: true` on any signature to mark all calls to the function as asynchronous.
 Set `volatile: true` when a call can produce different results for the same arguments.
@@ -722,11 +727,11 @@ const lookupType = Type.functionType([
 Here both overloads are called asynchronously and treated as volatile. Volatility does not affect which
 arguments or callbacks the compiler accepts.
 
-Use `Type.SynchronousFunction` for `f:{}` and `Type.AsynchronousFunction` for `p:{}`.
+Use `Type.SynchronousFunction` for `->{}` and `Type.AsynchronousFunction` for `~>{}`.
 `Type.Function` is an alias for `Type.AsynchronousFunction`. Calling `Type.functionType()` without signatures
-also produces `p:{}`. The explicit signature `[Type.Any, [], { variadic: true }]` produces `f:{}`.
-For `f:{integer}`, use `Type.functionType([[Type.Integer, [], { variadic: true }]])`.
-For `f():{integer}`, use `Type.functionType([[Type.Integer, []]])`.
+also produces `~>{}`. The explicit signature `[Type.Any, [], { variadic: true }]` produces `->{}`.
+For `->:integer{}`, use `Type.functionType([[Type.Integer, [], { variadic: true }]])`.
+For `->():integer{}`, use `Type.functionType([[Type.Integer, []]])`.
 
 ### JavaScript value mapping
 
@@ -741,8 +746,8 @@ For `f():{integer}`, use `Type.functionType([[Type.Integer, []]])`.
 | `string` | `string` |
 | `[]` | Array of supported values |
 | `[:]` | Object containing supported values |
-| `f:{}` | JavaScript function returning a value directly |
-| `p:{}` | JavaScript function returning a value or a promise for a value |
+| `->{}` | JavaScript function returning a value directly |
+| `~>{}` | JavaScript function returning a value or a promise for a value |
 
 For example, supply `quantity: 3n` for an integer input; `quantity: 3` supplies a float.
 
@@ -931,9 +936,9 @@ JSON.Format(["missing": null, "count": 1])  // '{"missing":null,"count":"1"}'
 - **any.Coalesce(otherwise: any):any** — Return the receiver, or evaluate and return `otherwise` when the receiver is `null`
 - **any.Equals(value: any):boolean** — Test whether the values are equal
 - **any.NotEquals(value: any):boolean** — Test whether the values differ
-- **(boolean | buffer | p:{}).Encode():buffer** — Encode value to buffer
+- **(boolean | buffer | ~>{}).Encode():buffer** — Encode value to buffer
 - **(null | timestamp | float | integer | string | [] | [:]).Encode(encoding: string?):buffer** — Encode a value; timestamps support `i32` and `i32le` minutes or `i64` and `i64le` milliseconds, while defaults are `i64` for timestamps and integers, `f64` for floats, and `utf8` for strings
-- **(boolean | string | p:{}).Format():string** — Format value to string
+- **(boolean | string | ~>{}).Format():string** — Format value to string
 - **(null | timestamp | float | integer | buffer | [] | [:]).Format(formatting: string?):string** — Format a value; buffers use `hex` by default and also support `base64`
 
 #### Aggregable Functions
@@ -948,18 +953,18 @@ JSON.Format(["missing": null, "count": 1])  // '{"missing":null,"count":"1"}'
 
 #### Array Functions
 
-- **[].First(condition: f(any, integer, []):{boolean}):any** — First item satisfying condition, or `null` if none does
-- **[].Last(condition: f(any, integer, []):{boolean}):any** — Last item satisfying condition, or `null` if none does
-- **[].FirstIndex(condition: f(any, integer, []):{boolean}):integer?** — First index satisfying condition, or `null` if none does
-- **[].LastIndex(condition: f(any, integer, []):{boolean}):integer?** — Last index satisfying condition, or `null` if none does
-- **[].Every(condition: f(any, integer, []):{boolean}):boolean** — All items satisfy condition
-- **[].Any(condition: f(any, integer, []):{boolean}):boolean** — Any item satisfies condition
+- **[].First(condition: ->(any, integer, []):boolean{}):any** — First item satisfying condition, or `null` if none does
+- **[].Last(condition: ->(any, integer, []):boolean{}):any** — Last item satisfying condition, or `null` if none does
+- **[].FirstIndex(condition: ->(any, integer, []):boolean{}):integer?** — First index satisfying condition, or `null` if none does
+- **[].LastIndex(condition: ->(any, integer, []):boolean{}):integer?** — Last index satisfying condition, or `null` if none does
+- **[].Every(condition: ->(any, integer, []):boolean{}):boolean** — All items satisfy condition
+- **[].Any(condition: ->(any, integer, []):boolean{}):boolean** — Any item satisfies condition
 - **[].Reverse():[]** — Reversed array
 - **[].Flatten(depth: integer = 1):[]** — Flatten array
-- **[].Derive(transformation: f(any, integer, []):{}):[]** — Derived array
-- **[].Filter(condition: f(any, integer, []):{boolean}):[]** — Filtered array
-- **[].Reduce(reducer: f(any, any, integer, []):{}, initial: any = null):any** — Reduced value
-- **[...string].Compose(generator: f([:], string, integer, []):{}):[:]** - Compose an object from an array of string keys
+- **[].Derive(transformation: ->(any, integer, []){}):[]** — Derived array
+- **[].Filter(condition: ->(any, integer, []):boolean{}):[]** — Filtered array
+- **[].Reduce(reducer: ->(any, any, integer, []){}, initial: any = null):any** — Reduced value
+- **[...string].Compose(generator: ->([:], string, integer, []){}):[:]** - Compose an object from an array of string keys
 
 `Reduce` uses `initial` as the accumulator when it is non-null. If `initial` is omitted or `null`, it starts with the
 first item and raises an error for an empty array.
@@ -1092,8 +1097,8 @@ for every possible runtime value.
 
 - `any` accepts every type, including `null`. An expression of type `any` fits every expected type except `never`.
 - An expression of type `never` cannot complete with a value. The compiler rejects `never`-typed cast operands, call
-  arguments, and index expressions, including in optional calls and accesses. For example, `Integer.Sum({=>7}, 1)` and
-  `[10][(=>0)]` both cause compilation errors.
+  arguments, and index expressions, including in optional calls and accesses. For example, `Integer.Sum({^^7}, 1)` and
+  `[10][(^^0)]` both cause compilation errors.
 - An optional type such as `integer?` is the union `null | integer`. Write `null` for a type that only accepts `null`.
   Optional parameters, including `any`, accept `null` or JavaScript `undefined`. Only trailing optional parameters can be omitted.
 - A call to an overloaded function must match one complete signature. A call through a union of functions must match
@@ -1115,8 +1120,8 @@ for every possible runtime value.
   can be asynchronous. When both lists are present, fixed and variadic signatures are distinct. Two variadic
   signatures must declare their variadic parameter in the same position to be compatible.
 
-For example, a callback `func(value: float):boolean { value > 0}` is compatible with an expected callback type such as
-`f(any, integer, []):{boolean}`. The array method supplies all three arguments, and the callback can ignore
+For example, a callback `->(value: float):boolean { value > 0}` is compatible with an expected callback type such as
+`->(any, integer, []):boolean{}`. The array method supplies all three arguments, and the callback can ignore
 the index and array. `any` keeps the item type flexible.
 
 For a variadic host function, set the third entry of the signature to `{ variadic: true }` and declare its last

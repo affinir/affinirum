@@ -3,7 +3,7 @@ import { Affinirum, Type, Value } from "../../src/index.js";
 describe("Indexed assignment test", () => {
 	it.each([
 		"var value:[:]=[...:never];value.key=1",
-		"val make=func():[:] { [...:never]};var value=make();value.key=1",
+		"val make=->():[:] { [...:never]};var value=make();value.key=1",
 	])("preserves an exact-empty object literal through a broader alias in %s", async (source) => {
 		const expression = new Affinirum(source);
 		await expect(expression.evaluate()).rejects.toThrow(/indexed value mismatch with expected type/);

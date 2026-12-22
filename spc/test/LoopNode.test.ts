@@ -163,10 +163,10 @@ describe("Until loops", () => {
 	});
 
 	it.each(["while false loop {1}", "while true loop {exit}"])("does not infer never from a skipped postcondition in %s", async (loop) => {
-		const expression = new Affinirum(`val f=func():integer? { ${loop} until (->7)};f()`);
+		const expression = new Affinirum(`val f=->():integer? { ${loop} until (^7)};f()`);
 		expect(expression.type.equals(Type.OptionalInteger)).toBe(true);
 		expect(await expression.evaluate()).toBeUndefined();
-		expect(() => new Affinirum(`val f=func():integer { ${loop} until (->7)};f()`))
+		expect(() => new Affinirum(`val f=->():integer { ${loop} until (^7)};f()`))
 			.toThrow(/mismatch with expected type integer/);
 	});
 
@@ -176,7 +176,7 @@ describe("Until loops", () => {
 	});
 
 	it("does not inherit the caller's loop context in a function postcondition", () => {
-		expect(() => new Affinirum("while true loop {val f=func():null { while true loop {1} until exit};exit}"))
+		expect(() => new Affinirum("while true loop {val f=->():null { while true loop {1} until exit};exit}"))
 			.toThrow(/unexpected exit outside of a loop/);
 	});
 });

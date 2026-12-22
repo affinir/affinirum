@@ -457,18 +457,18 @@ export class Affinirum {
 		else if (state.equals("]")) {
 			state.throwError("unexpected closing brackets");
 		}
-		else if (state.equals("func", "function", "proc", "procedure")) {
+		else if (state.equals("->", "~>")) {
 			return this._function(state, scope);
 		}
-		else if (state.equals("->")) {
+		else if (state.equals("^")) {
 			if (!scope.retnodes) {
-				state.throwError("unexpected -> outside of a function");
+				state.throwError("unexpected ^ outside of a function");
 			}
 			const node = new FinalNode(state.start(), "return", this._unit(state.next(), scope), scope.type);
 			scope.retnodes.push(node);
 			return node;
 		}
-		else if (state.equals("=>")) {
+		else if (state.equals("^^")) {
 			const node = new FinalNode(state.start(), "result", this._unit(state.next(), scope), this._type);
 			this._results.push(node);
 			return node;
@@ -536,7 +536,7 @@ export class Affinirum {
 
 	protected _function(state: ParserState, scope: LexicalScope): Node {
 		const span = state.start();
-		const asynchronous = state.equals("proc", "procedure");
+		const asynchronous = state.equals("~>");
 		state.next().openParentheses();
 		let variadic = false;
 		const variables = new Map<string, LocalVariable>();

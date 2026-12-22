@@ -40,30 +40,30 @@ describe("Cast test", () => {
 	});
 
 	it("calls a cast function with a cast argument", async () => {
-		const expression = new Affinirum("(callback:f(integer):{integer})((value:integer))", {
+		const expression = new Affinirum("(callback:->(integer):integer{})((value:integer))", {
 			variables: { callback: Type.Any, value: Type.Any },
 		});
 		expect(await expression.evaluate({ callback: (value: bigint) => value + 1n, value: 2n })).toBe(3n);
 	});
 
 	it.each([
-		"val p=proc(x:integer):boolean { false }; [1,2].Filter((p:f:{}))",
-		"val p=proc():integer { 1 }; (p:f():{integer})",
-		"val p=proc() { 1 }; (p:f:{}?)",
-		"val p=proc() { 1 }; (p:f:{}|integer)",
-		"val p=if flag then proc() { 1 } else func() { 2 }; (p:f:{})",
+		"val p=~>(x:integer):boolean { false }; [1,2].Filter((p:->{}))",
+		"val p=~>():integer { 1 }; (p:->():integer{})",
+		"val p=~>() { 1 }; (p:->{}?)",
+		"val p=~>() { 1 }; (p:->{}|integer)",
+		"val p=if flag then ~>() { 1 } else ->() { 2 }; (p:->{})",
 	])("rejects a cast that hides a procedure in %s", (script) => {
 		expect(() => new Affinirum(script)).toThrow(/cannot cast type/);
 	});
 
-	it.each(["p:{}", "p:{}|f:{}"])("allows a synchronous function to be cast to %s", async (target) => {
-		const expression = new Affinirum(`val f=func() { 1 }; (f:${target})()`);
+	it.each(["~>{}", "~>{}|->{}"])("allows a synchronous function to be cast to %s", async (target) => {
+		const expression = new Affinirum(`val f=->() { 1 }; (f:${target})()`);
 		expect(expression.asynchronous).toBe(true);
 		expect(await expression.evaluate()).toBe(1n);
 	});
 
 	it("allows a procedure to be cast to any", () => {
-		const expression = new Affinirum("val p=proc() { 1 }; (p:any)");
+		const expression = new Affinirum("val p=~>() { 1 }; (p:any)");
 		expect(expression.type.isAny).toBe(true);
 	});
 
@@ -76,17 +76,17 @@ describe("Cast test", () => {
 	});
 
 	it.each([
-		"(=>1:integer)",
-		"val f=func() { (->1:integer)};f()",
+		"(^^1:integer)",
+		"val f=->() { (^1:integer)};f()",
 		"while true loop {(exit:integer)}",
-		"({=>1;2}:integer)",
-		"(if true then {=>1}else{2}:integer)",
+		"({^^1;2}:integer)",
+		"(if true then {^^1}else{2}:integer)",
 	])("rejects a cast operand that cannot produce a value in %s", (source) => {
 		expect(() => new Affinirum(source)).toThrow("cast operand must produce a value");
 	});
 
 	it("permits a cast operand that returns on only one branch", async () => {
-		const expression = new Affinirum("(if stop then {=>7}else{value}:integer)", {
+		const expression = new Affinirum("(if stop then {^^7}else{value}:integer)", {
 			variables: { stop: Type.Boolean, value: Type.Any },
 		});
 		expect(await expression.evaluate({ stop: true, value: "unused" })).toBe(7n);
@@ -95,7 +95,7 @@ describe("Cast test", () => {
 	});
 
 	it("checks a cast before an early function return", async () => {
-		const expression = new Affinirum("val f=func(item:any):integer { ->(item:integer)};f(value)");
+		const expression = new Affinirum("val f=->(item:any):integer { ^(item:integer)};f(value)");
 		expect(await expression.evaluate({ value: 2n })).toBe(2n);
 		await expect(expression.evaluate({ value: "two" })).rejects.toThrow(/cannot cast value/);
 	});

@@ -7,7 +7,7 @@ describe("Execution timeout", () => {
 		jest.setSystemTime(11);
 		return 7n;
 	};
-	const factory = "val make=func():f():{integer} { func():integer { 7}};";
+	const factory = "val make=->():->():integer{} { ->():integer { 7}};";
 
 	beforeEach(() => {
 		jest.useFakeTimers({ now: 0 });
@@ -54,7 +54,7 @@ describe("Execution timeout", () => {
 		expect(run()).toBe(7n);
 	});
 
-	it.each(["advance()", "=>advance()"])("returns a late result from %s", async (script) => {
+	it.each(["advance()", "^^advance()"])("returns a late result from %s", async (script) => {
 		const expression = new Affinirum(script, { timeout: 10, variables });
 		expect(await expression.evaluate({ advance })).toBe(7n);
 	});

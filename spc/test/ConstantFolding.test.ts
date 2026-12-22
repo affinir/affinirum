@@ -5,7 +5,7 @@ describe("Constant folding test", () => {
 		["[...never]", []],
 		["[...:never]", {}],
 	])("keeps the %s literal empty across function calls and evaluations", async (literal, expected) => {
-		const expression = new Affinirum(`val f=func():${literal} { ${literal}};[f(),f()]`);
+		const expression = new Affinirum(`val f=->():${literal} { ${literal}};[f(),f()]`);
 		const first = await expression.evaluate() as Value[];
 		expect(first).toEqual([expected, expected]);
 		const second = await expression.evaluate() as Value[];
@@ -16,7 +16,7 @@ describe("Constant folding test", () => {
 		["[]", []],
 		["Array.Range(0,2)", [0n, 1n, 2n]],
 	])("creates fresh arrays from %s for each function call and evaluation", async (source, expected) => {
-		const expression = new Affinirum(`val f=func():[] { ${source}};[f(),f()]`);
+		const expression = new Affinirum(`val f=->():[] { ${source}};[f(),f()]`);
 		const first = await expression.evaluate() as Value[][];
 		expect(first).toEqual([expected, expected]);
 		expect(first[0]).not.toBe(first[1]);
@@ -28,7 +28,7 @@ describe("Constant folding test", () => {
 	});
 
 	it.each([true, false])("creates fresh nested arrays in the selected branch when the condition is %s", async (condition) => {
-		const expression = new Affinirum(`val f=func():[] { if ${condition} then {[1,[2]]}else{[3,[4]]}};[f(),f()]`);
+		const expression = new Affinirum(`val f=->():[] { if ${condition} then {[1,[2]]}else{[3,[4]]}};[f(),f()]`);
 		const expected = condition ? [1n, [2n]] : [3n, [4n]];
 		const first = await expression.evaluate() as Value[][];
 		expect(first).toEqual([expected, expected]);

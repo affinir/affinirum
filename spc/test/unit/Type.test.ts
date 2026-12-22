@@ -49,7 +49,7 @@ describe("Type equality test", () => {
 			[Type.Integer, [], { asynchronous: true }],
 		]);
 
-		expect(type.toString()).toBe("f():{integer}&p():{integer}");
+		expect(type.toString()).toBe("->():integer{}&~>():integer{}");
 		expect(type.isAsynchronousFunction).toBe(true);
 	});
 
@@ -364,7 +364,7 @@ describe("Function argument test", () => {
 		expect(type.functionAtoms()[0].signatures().map((signature) => signature.isGeneric)).toEqual([true, true, false, false]);
 	});
 
-	it("uses p:{} for generic callables and f:{} for an explicit synchronous signature", () => {
+	it("uses ~>{} for generic callables and ->{} for an explicit synchronous signature", () => {
 		expect(Type.Function).toBe(Type.AsynchronousFunction);
 		expect(Type.functionType().equals(Type.AsynchronousFunction)).toBe(true);
 		expect(Type.of(() => 1n).equals(Type.AsynchronousFunction)).toBe(true);

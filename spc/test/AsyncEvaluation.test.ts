@@ -23,14 +23,14 @@ describe("Asynchronous evaluation", () => {
 
 	it.each([
 		"['then':trap, 'n':1]",
-		"=>['then':trap, 'n':1]",
+		"^^['then':trap, 'n':1]",
 		"read(); ['then':trap, 'n':1]",
 		"['then':trap, 'n':read()]",
 		"if read()==1 then ['then':trap, 'n':1] else null",
 		"match read() when 1 then ['then':trap, 'n':1] else null",
-		"proc() { ['then':trap, 'n':1] }()",
-		"proc() { ->['then':trap, 'n':read()] }()",
-		"=>['then':trap, 'n':read()]",
+		"~>() { ['then':trap, 'n':1] }()",
+		"~>() { ^['then':trap, 'n':read()] }()",
+		"^^['then':trap, 'n':read()]",
 	])("uses JavaScript promise resolution for callable then in %s", async (script) => {
 		const expression = new Affinirum(script, { variables: { ...variables, trap: Type.SynchronousFunction } });
 		const trap = (resolve: (value: bigint) => void) => {
@@ -65,7 +65,7 @@ describe("Asynchronous evaluation", () => {
 	});
 
 	it("passes a procedure between evaluations without changing its result", async () => {
-		const run = await new Affinirum("proc() { ['value':read()] }", { variables }).evaluate({
+		const run = await new Affinirum("~>() { ['value':read()] }", { variables }).evaluate({
 			read: () => Promise.resolve(7n),
 		});
 		const expression = new Affinirum("run()", { variables: { run: Type.AsynchronousFunction } });
@@ -76,7 +76,7 @@ describe("Asynchronous evaluation", () => {
 		"var n=0; while n<3 loop { n+=step() }; n+read()",
 		"if flag then step()+step()+step() else read()",
 		"match flag when true then step()+step()+step() else read()",
-		"proc():integer { ->step()+step()+step() }()",
+		"~>():integer { ^step()+step()+step() }()",
 	])("runs synchronous subtrees without suspending in %s", async (script) => {
 		const step = Type.functionType([[Type.Integer, []]]);
 		const expression = new Affinirum(script, { variables: { ...variables, flag: Type.Boolean, step } });
@@ -100,12 +100,12 @@ describe("Asynchronous evaluation", () => {
 	});
 
 	it("allows deep procedure recursion with synchronous arguments and conditions", async () => {
-		const script = "val countdown=proc(n:integer):integer { if n==0 then 1 else countdown(n-1) }; countdown(5000)";
+		const script = "val countdown=~>(n:integer):integer { if n==0 then 1 else countdown(n-1) }; countdown(5000)";
 		await expect(new Affinirum(script).evaluate()).resolves.toBe(1n);
 	});
 
 	it("resolves arguments in order before invoking a synchronous function", async () => {
-		const script = "val sum = func(a:i64, b:i64):i64 { a + b }; sum(read(), read())";
+		const script = "val sum = ->(a:i64, b:i64):i64 { a + b }; sum(read(), read())";
 		const events: string[] = [];
 		const read = () => {
 			events.push("start");
@@ -138,7 +138,7 @@ describe("Asynchronous evaluation", () => {
 	it("passes a script procedure to a host callback", async () => {
 		const callback = Type.functionType([[Type.Integer, [Type.Integer], { asynchronous: true }]]);
 		const apply = Type.functionType([[Type.Integer, [callback], { asynchronous: true }]]);
-		const expression = new Affinirum("apply(proc(x:i64):i64 { ->read() + x })", { variables: { ...variables, apply } });
+		const expression = new Affinirum("apply(~>(x:i64):i64 { ^read() + x })", { variables: { ...variables, apply } });
 		await expect(expression.evaluate({
 			read: () => Promise.resolve(3n),
 			apply: (fn: (x: bigint) => Promise<bigint>) => fn(4n),
@@ -213,20 +213,20 @@ describe("Asynchronous evaluation", () => {
 	});
 
 	it("returns a callable procedure that collects its variadic arguments", async () => {
-		const expression = new Affinirum("proc(args: ...i64) { ->[args, read()] }", { variables });
+		const expression = new Affinirum("~>(args: ...i64) { ^[args, read()] }", { variables });
 		const run = await expression.evaluate({ read: () => Promise.resolve(3n) }) as (...args: bigint[]) => Promise<Value>;
 		await expect(run(1n, 2n)).resolves.toEqual([[1n, 2n], 3n]);
 	});
 
 	it("isolates local returns and script results across concurrent evaluations", async () => {
-		const expression = new Affinirum("val run = proc():i64 { ->read() }; =>run() + 1", { variables });
+		const expression = new Affinirum("val run = ~>():i64 { ^read() }; ^^run() + 1", { variables });
 		const first = expression.evaluate({ read: () => Promise.resolve(1n) });
 		const second = expression.evaluate({ read: () => Promise.resolve(2n) });
 		await expect(Promise.all([first, second])).resolves.toEqual([2n, 3n]);
 	});
 
 	it("propagates a script result through a procedure", async () => {
-		const expression = new Affinirum("val run = proc():i64 { =>read() }; run(); 0", { variables });
+		const expression = new Affinirum("val run = ~>():i64 { ^^read() }; run(); 0", { variables });
 		await expect(expression.evaluate({ read: () => Promise.resolve(7n) })).resolves.toBe(7n);
 	});
 
@@ -235,7 +235,7 @@ describe("Asynchronous evaluation", () => {
 		const expression = new Affinirum("(get():integer)", config);
 		await expect(expression.evaluate({ get: () => Promise.resolve(2n ** 63n) })).resolves.toBe(-(2n ** 63n));
 		await expect(expression.evaluate({ get: () => Promise.resolve("text") })).rejects.toThrow(/cannot cast/);
-		await expect(new Affinirum("=>get()", config).evaluate({ get: () => Promise.resolve(null) })).resolves.toBeUndefined();
+		await expect(new Affinirum("^^get()", config).evaluate({ get: () => Promise.resolve(null) })).resolves.toBeUndefined();
 	});
 
 	it("propagates host exceptions and rejections without running the next statement", async () => {

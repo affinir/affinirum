@@ -29,7 +29,7 @@ describe("Affinirum.asynchronous", () => {
 		"var a = [1]; a[read()] = 2",
 		"var a = [1]; a[read()] += 2",
 		"(read(): integer)",
-		"=>read()",
+		"^^read()",
 		"if check() then 1 else 2",
 		"if flag then read() else 2",
 		"if flag then 1 else read()",
@@ -52,7 +52,7 @@ describe("Affinirum.asynchronous", () => {
 		"[read]",
 		"if false then read() else 1",
 		"if true then 1 else read()",
-		"val f = proc():integer { read() }; 1",
+		"val f = ~>():integer { read() }; 1",
 		"var a = [1]; a[0] = 2; loop exit",
 	])("keeps %s synchronous", (script) => {
 		expect(new Affinirum(script, { strict: true, variables }).asynchronous).toBe(false);
@@ -77,12 +77,11 @@ describe("Affinirum.asynchronous", () => {
 
 describe("Function and procedure declarations", () => {
 	it.each([
-		["func", "f():{integer}", false],
-		["function", "f():{integer}", false],
-		["proc", "p():{integer}", true],
-		["procedure", "p():{integer}", true],
-	] as const)("recognizes %s declarations and calls", (keyword, type, asynchronous) => {
-		const script = `${keyword}():i64 { 1 }`;
+		["->():i64 { 1 }", "->():integer{}", false],
+		["->() { ^1 }", "->():integer{}", false],
+		["~>():i64 { 1 }", "~>():integer{}", true],
+		["~>() { ^1 }", "~>():integer{}", true],
+	] as const)("recognizes %s declarations and calls", (script, type, asynchronous) => {
 		const expression = new Affinirum(script);
 		expect(expression.type.toString()).toBe(type);
 		expect(expression.asynchronous).toBe(false);
@@ -90,39 +89,41 @@ describe("Function and procedure declarations", () => {
 	});
 
 	it.each([
-		"func() { read() }",
-		"function() { ->read() }",
-		"val f = proc() { 1 }; func() { f() }",
-		"func(f:p():{integer}):integer { f() }",
-		"proc() { val f = func() { read() }; f() }",
+		"->() { read() }",
+		"->() { ^read() }",
+		"val f = ~>() { 1 }; ->() { f() }",
+		"->(f:~>():integer{}):integer { f() }",
+		"~>() { val f = ->() { read() }; f() }",
 	])("rejects asynchronous calls inside synchronous functions in %s", (script) => {
 		expect(() => new Affinirum(script, { strict: true, variables })).toThrow(/asynchronous operation/);
 	});
 
 	it("checks the enclosing function's declared type during nested recursion", () => {
-		const script = `val outer = proc(n:integer):integer {
-			val inner = proc():integer { outer(n - 1) };
+		const script = `val outer = ~>(n:integer):integer {
+			val inner = ~>():integer { outer(n - 1) };
 			if n == 0 then read() else inner()
 		}; outer(1)`;
 		const config = { strict: true, variables };
 		expect(new Affinirum(script, config).asynchronous).toBe(true);
-		expect(() => new Affinirum(script.replace("proc()", "func()"), config)).toThrow(/asynchronous operation/);
+		expect(() => new Affinirum(script.replace("~>()", "->()"), config)).toThrow(/asynchronous operation/);
 	});
 
 	it("accepts synchronous and asynchronous callbacks in an asynchronous parameter", () => {
-		const apply = "val apply = proc(f:p():{integer}):integer { f() };";
-		expect(new Affinirum(apply + "apply(func():integer { 1 })").asynchronous).toBe(true);
+		const apply = "val apply = ~>(f:~>():integer{}):integer { f() };";
+		expect(new Affinirum(apply + "apply(->():integer { 1 })").asynchronous).toBe(true);
 		expect(new Affinirum(apply + "apply(read)", { variables }).asynchronous).toBe(true);
-		expect(() => new Affinirum("val f:f():{integer} = proc():integer { 1 }")).toThrow();
+		expect(() => new Affinirum("val f:->():integer{} = ~>():integer { 1 }")).toThrow();
 	});
 
 	it.each<[string, Type]>([
-		["f:{}", Type.SynchronousFunction],
-		["p:{}", Type.AsynchronousFunction],
-		["f():{}", Type.functionType([[Type.Any, []]])],
-		["p():{}", Type.functionType([[Type.Any, [], { asynchronous: true }]])],
-		["f:{integer}", Type.functionType([[Type.Integer, [], { variadic: true }]])],
-		["p:{integer}", Type.functionType([[Type.Integer, [], { variadic: true, asynchronous: true }]])],
+		["->{}", Type.SynchronousFunction],
+		["~>{}", Type.AsynchronousFunction],
+		["->(){}", Type.functionType([[Type.Any, []]])],
+		["~>(){}", Type.functionType([[Type.Any, [], { asynchronous: true }]])],
+		["->(string):integer{}", Type.functionType([[Type.Integer, [Type.String]]])],
+		["~>():buffer{}", Type.functionType([[Type.Buffer, [], { asynchronous: true }]])],
+		["->:integer{}", Type.functionType([[Type.Integer, [], { variadic: true }]])],
+		["~>:integer{}", Type.functionType([[Type.Integer, [], { variadic: true, asynchronous: true }]])],
 	])("round-trips %s through the parser and signature options", (annotation, expected) => {
 		const { type } = new Affinirum(`(value:${annotation})`, { variables: { value: Type.Any } });
 		expect(type.equals(expected)).toBe(true);
@@ -135,56 +136,56 @@ describe("Function and procedure declarations", () => {
 	});
 
 	it("distinguishes generic functions from generic procedures", () => {
-		const f = "val f:f:{} = func() { 1 };";
-		const p = "val p:p:{} = procedure() { 1 };";
+		const f = "val f:->{} = ->() { 1 };";
+		const p = "val p:~>{} = ~>() { 1 };";
 		expect(new Affinirum(f + "f(1, 'text')").asynchronous).toBe(false);
 		expect(new Affinirum(p + "p(1, 'text')").asynchronous).toBe(true);
-		expect(() => new Affinirum("val f:f:{} = proc() { 1 }")).toThrow();
+		expect(() => new Affinirum("val f:->{} = ~>() { 1 }")).toThrow();
 	});
 
-	it.each(["func", "proc"])("treats a %s called through p:{} as asynchronous", (keyword) => {
-		const declaration = `val callback:p:{} = ${keyword}() { 1 };`;
+	it.each(["->", "~>"])("treats %s called through ~>{} as asynchronous", (arrow) => {
+		const declaration = `val callback:~>{} = ${arrow}() { 1 };`;
 		expect(new Affinirum(declaration + "callback()").asynchronous).toBe(true);
-		expect(() => new Affinirum(declaration + "func() { callback() }")).toThrow(/asynchronous operation/);
+		expect(() => new Affinirum(declaration + "->() { callback() }")).toThrow(/asynchronous operation/);
 	});
 
 	it("treats calls through the generic host function type as asynchronous", () => {
 		const config = { variables: { callback: Type.Function } };
 		expect(new Affinirum("callback(1)", config).asynchronous).toBe(true);
-		expect(() => new Affinirum("func() { callback() }", config)).toThrow(/asynchronous operation/);
+		expect(() => new Affinirum("->() { callback() }", config)).toThrow(/asynchronous operation/);
 	});
 
 	it("checks procedure argument and return types", () => {
-		const declaration = "val p:p(buffer):{i64} = procedure(data:buffer):i64 { ->data.Length };";
+		const declaration = "val p:~>(buffer):i64{} = ~>(data:buffer):i64 { ^data.Length };";
 		const expression = new Affinirum(declaration + "p(`ab`)");
 		expect(expression.type.equals(Type.Integer)).toBe(true);
 		expect(expression.asynchronous).toBe(true);
 		expect(() => new Affinirum(declaration + "p('text')")).toThrow();
-		expect(() => new Affinirum("proc():i64 { 'text' }")).toThrow();
+		expect(() => new Affinirum("~>():i64 { 'text' }")).toThrow();
 	});
 
-	it.each(["f", "p"])("distinguishes omitted and empty parameter lists for %s", (kind) => {
-		const declaration = `val callback:${kind}():{} = func():i64 { 1 };`;
+	it.each(["->", "~>"])("distinguishes omitted and empty parameter lists for %s", (kind) => {
+		const declaration = `val callback:${kind}(){} = ->():i64 { 1 };`;
 		const call = new Affinirum(declaration + "callback()");
-		expect(call.asynchronous).toBe(kind === "p");
+		expect(call.asynchronous).toBe(kind === "~>");
 		expect(call.type.isAny).toBe(true);
 		expect(() => new Affinirum(declaration + "callback(1)")).toThrow();
 
-		const generic = `val callback:${kind}:{i64} = func(x:string):i64 { 1 };`;
+		const generic = `val callback:${kind}:i64{} = ->(x:string):i64 { 1 };`;
 		for (const args of ["", "'a'", "1, 'a'"]) {
 			const expression = new Affinirum(generic + `callback(${args})`);
-			expect(expression.asynchronous).toBe(kind === "p");
+			expect(expression.asynchronous).toBe(kind === "~>");
 			expect(expression.type.equals(Type.Integer)).toBe(true);
 		}
-		expect(() => new Affinirum(`val f:${kind}:{i64} = func():string { 'a' }`)).toThrow();
-		expect(() => new Affinirum(`(func():string { 'a' }:${kind}:{i64})`)).toThrow(/cannot cast/);
+		expect(() => new Affinirum(`val f:${kind}:i64{} = ->():string { 'a' }`)).toThrow();
+		expect(() => new Affinirum(`(->():string { 'a' }:${kind}:i64{})`)).toThrow(/cannot cast/);
 	});
 
 	it.each([
-		"proc(x:...integer):integer { 1 }",
-		"proc(f:p(string):{integer}):integer { f('a') }",
-		"proc(f:p:{}):any { f() }",
-		"proc(f:p(integer):{integer}&p(string):{integer}):integer { f(1) }",
+		"~>(x:...integer):integer { 1 }",
+		"~>(f:~>(string):integer{}):integer { f('a') }",
+		"~>(f:~>{}):any { f() }",
+		"~>(f:~>(integer):integer{}&~>(string):integer{}):integer { f(1) }",
 	])("round-trips the declared type of %s", (script) => {
 		const type = new Affinirum(script).type;
 		const parsed = new Affinirum(`(value:${type})`, { variables: { value: Type.Any } }).type;
@@ -193,17 +194,26 @@ describe("Function and procedure declarations", () => {
 	});
 
 	it.each([
-		["p(integer):{float}&f(string):{float}", "'text'"],
-		["f(integer):{float}&p(string):{float}", "1"],
-		["f():{float}&p(integer):{float}", ""],
-		["f(string):{integer}&p:{}", "'text'"],
+		["~>(integer):float{}&->(string):float{}", "'text'"],
+		["->(integer):float{}&~>(string):float{}", "1"],
+		["->():float{}&~>(integer):float{}", ""],
+		["->(string):integer{}&~>{}", "'text'"],
 	])("preserves the markers in %s and treats every call as asynchronous", (type, argument) => {
 		const declaration = `val f:${type} = host;`;
 		const config = { variables: { host: Type.Any } };
 		const expression = new Affinirum(declaration + "f", config);
 		expect(expression.type.toString()).toBe(type);
 		expect(new Affinirum(declaration + `f(${argument})`, config).asynchronous).toBe(true);
-		expect(() => new Affinirum(declaration + `func() { f(${argument}) }`, config)).toThrow(/asynchronous operation/);
+		expect(() => new Affinirum(declaration + `->() { f(${argument}) }`, config)).toThrow(/asynchronous operation/);
+	});
+
+	it.each([
+		"func() { 1 }",
+		"function() { 1 }",
+		"proc() { 1 }",
+		"procedure() { 1 }",
+	])("rejects the former declaration syntax in %s", (script) => {
+		expect(() => new Affinirum(script)).toThrow();
 	});
 
 	it.each([
